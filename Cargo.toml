@@ -13,13 +13,14 @@ path = "src/lib.rs"
 [dependencies]
 osc-protocol = { git = "https://github.com/OpenServoCore/osc-protocol", branch = "main", features = ["software-crc"] }
 osc-client   = { git = "https://github.com/OpenServoCore/osc-client", branch = "main", features = ["bench"] }
+# The budget table and probe records; authoritative control-table addresses
+# for the hardware suite (host-linkable: no_std, never invokes
+# critical-section).
+osc-servo-core = { git = "https://github.com/OpenServoCore/osc-servo-core", branch = "main" }
 anyhow       = "1"
 clap         = { version = "4", features = ["derive"] }
 
 [dev-dependencies]
-# Authoritative control-table addresses for the hardware suite (host-linkable:
-# osc-servo-core is no_std but never invokes critical-section).
-osc-servo-core    = { git = "https://github.com/OpenServoCore/osc-servo-core", branch = "main" }
 serial_test = "3"
 
 [[test]]
