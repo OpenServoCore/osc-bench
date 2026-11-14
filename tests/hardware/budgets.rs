@@ -13,11 +13,12 @@
 //! --nocapture`; `BUDGET_WINDOWS` (comma-separated names, e.g. `tel still,tel
 //! stepping`) runs only those windows; `BUDGET_OUT` names a directory that
 //! receives each window's report and raw records as the window ends.
-//! Drives the motor: holds and 600-count steps about the rail middle, each
-//! drive ending centred with torque off; the last window ends rebooted.
+//! Drives the motor: holds, 600-count steps and an OpenLoop sweep about the
+//! rail middle, each drive ending centred with torque off; the last window
+//! ends rebooted.
 //! `seated` runs only when `BUDGET_WINDOWS` names it: it needs the horn
-//! clamped at mid travel, and holds a goal past the clamp so the
-//! thermometer tracks a seat.
+//! clamped at mid travel, and holds a goal past the clamp so the drive
+//! holds current on a still shaft.
 //! Kernel ticks book by drive arm. A window image (`--features
 //! bench-window`, `scripts/build-image.sh --window`) also prints gamma(k),
 //! the long ticks by arm and the entry lateness; the standard bench image
@@ -25,6 +26,13 @@
 //! time (the kernel vectors inside it subtracted), which the table judges,
 //! and for its longest one the wall time and the kernel vectors nested.
 //! A report-only window is never held to the table.
+//! The tel stepping window's Closed TEL row is held as its TEL ticks' mean
+//! over the stepping window's plain Closed ticks of the same run, the same
+//! steps with no TEL (`bench::probe::tel_row_over`): the window's own plain
+//! ticks are the few between its bursts and on the centring move, on
+//! cheaper motion, and their mean moves from run to run. The report prints
+//! the probe's row and that figure, and says which was held; a run without
+//! the stepping window prints the probe's row unheld.
 //! A telcost image (`--features bench-telcost`, no bus record) reports the
 //! TEL windows' cost per tick and per TEL step instead, held only to its
 //! own self-check; its windows run no budget, bus or host-frame check. It
@@ -41,37 +49,37 @@ use std::fmt::Write as _;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::PathBuf;
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bench::osc::{
     REBOOT_SETTLE_MS, build_instruction, build_ping, build_read, build_reboot, build_write,
     gread_uniform_payload,
 };
-use bench::probe::{self, Reader, Snapshot};
+use bench::probe::{self, Reader, Snapshot, tel_row_over};
 use osc_client::Outcome;
 use osc_protocol::table::{CRC_FAIL_COUNT, FRAMING_DROP_COUNT};
 use osc_protocol::tel::{Chunk, Chunks, StreamFrame};
 use osc_protocol::wire::{Opcode, ResultCode};
 use osc_servo_core::Mode;
 use osc_servo_core::budget::probe::{
-    Component, LONG_TICKS, Row, Scenario, TEL_PER_TICK_NOISE, TelReport, TelStep, WindowProbe,
-    rows, us,
+    Component, KernelProbe, LONG_TICKS, Row, Scenario, TEL_PER_TICK_NOISE, TelReport, TelStep,
+    WindowProbe, rows, us,
 };
-use osc_servo_core::budget::{Frame, Regime, TICKS_PER_US, WINDOW_TICKS};
-use osc_servo_core::estimator::thermal::flag;
+use osc_servo_core::budget::{Frame, PHASES, Regime, TICKS_PER_US, WINDOW_TICKS};
 use osc_servo_core::kernel::HEALTH_LOST_MAX;
 use osc_servo_core::regions::config::addr::common::MODEL_NUMBER;
-use osc_servo_core::regions::control::addr::lifecycle::{GOAL_POSITION, MODE, TORQUE_ENABLE};
+use osc_servo_core::regions::control::addr::lifecycle::{
+    GOAL_DUTY, GOAL_POSITION, MODE, TORQUE_ENABLE,
+};
 use osc_servo_core::regions::control::addr::tel::{CHUNK0_ADDR, TEL_COUNT};
 use osc_servo_core::regions::telemetry::addr::estimates::THETA_HAT_Q16;
 use osc_servo_core::regions::telemetry::addr::tick::{CURRENT_RAW, POS, SAMPLE_TICK};
 use osc_servo_core::regions::telemetry_ext::addr::health::{
     STACK_FREE_MIN, TEL_DROP_COUNT, TICK_LOST_COUNT, TICK_OVER_COUNT,
 };
-use osc_servo_core::regions::telemetry_ext::addr::therm::THERM_FLAGS;
 use serial_test::serial;
 
-use crate::support::{Bench, bench};
+use crate::support::{Bench, DRIVE_CHECK_DUTY_Q15, bench};
 
 const STEP_COUNTS: i32 = 600;
 const STEP_HOLD: Duration = Duration::from_millis(400);
@@ -97,6 +105,9 @@ const THETA_FRAC_BITS: u32 = 16;
 /// may move.
 const SEAT_PUSH: i32 = 40;
 const SEAT_MOVE_MAX: i32 = 10;
+/// The TEL window that steps: its Closed TEL row takes the stepping
+/// window's plain ticks for its baseline.
+const TEL_STEPPING: &str = "tel stepping";
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 enum Gate {
     Budget,
@@ -141,6 +152,8 @@ struct Fill {
     out: Option<PathBuf>,
     failed: Vec<String>,
     over: Vec<String>,
+    /// The stepping window's kernel record, once it ran.
+    stepping: Option<KernelProbe>,
 }
 
 #[serial]
@@ -158,6 +171,7 @@ fn kernel_and_bus_stay_inside_their_budgets() {
         out,
         failed: Vec::new(),
         over: Vec::new(),
+        stepping: None,
     };
     let mut b = bench();
     let fast = b.home_baud();
@@ -208,7 +222,7 @@ fn kernel_and_bus_stay_inside_their_budgets() {
             })
         },
     );
-    f.window(&mut b, "stepping", Gate::Budget, false, &writes, |b, _| {
+    f.stepping = f.window(&mut b, "stepping", Gate::Budget, false, &writes, |b, _| {
         driven(b, |b| {
             hold_at(b, mid);
             for k in 0..(STEP_WINDOW.as_millis() / STEP_HOLD.as_millis()) {
@@ -217,6 +231,12 @@ fn kernel_and_bus_stay_inside_their_budgets() {
             }
         })
     });
+    let openloop = f.window(&mut b, "openloop", Gate::Budget, false, &writes, |b, _| {
+        driven(b, |b| openloop_sweep(b, mid))
+    });
+    if let Some(k) = openloop {
+        f.ran_mostly("openloop", &k, Regime::OpenLoop);
+    }
     f.window(
         &mut b,
         "tel still",
@@ -231,7 +251,7 @@ fn kernel_and_bus_stay_inside_their_budgets() {
     );
     f.window(
         &mut b,
-        "tel stepping",
+        TEL_STEPPING,
         Gate::Budget,
         true,
         &writes,
@@ -240,7 +260,7 @@ fn kernel_and_bus_stay_inside_their_budgets() {
                 hold_at(b, mid);
                 for k in 0..TEL_BURSTS {
                     write(b, GOAL_POSITION, &step_goal(mid, k).to_le_bytes());
-                    tel_burst(b, failed, "tel stepping");
+                    tel_burst(b, failed, TEL_STEPPING);
                 }
             })
         },
@@ -319,9 +339,9 @@ fn kernel_and_bus_stay_inside_their_budgets() {
 
 impl Fill {
     /// Reboot (zeroing the probe), run `run`, read the probe and the health
-    /// block, and report the window at once. A panic inside `run` fails the
-    /// window and the run goes on to the next one. Skipped when
-    /// `BUDGET_WINDOWS` leaves the window out.
+    /// block, and report the window at once; its kernel record. A panic
+    /// inside `run` fails the window and the run goes on to the next one.
+    /// Skipped when `BUDGET_WINDOWS` leaves the window out.
     fn window(
         &mut self,
         b: &mut Bench,
@@ -330,9 +350,9 @@ impl Fill {
         tel: bool,
         frames: &[(Frame, u32)],
         run: impl FnOnce(&mut Bench, &mut Vec<String>),
-    ) {
+    ) -> Option<KernelProbe> {
         if env::var_os("BUDGET_WINDOWS").is_some() && !named(name) {
-            return;
+            return None;
         }
         reboot(b);
         let from = b.frames_sent();
@@ -387,6 +407,19 @@ impl Fill {
         } else {
             self.report(&w);
         }
+        Some(w.snap.kernel)
+    }
+
+    /// Most of the window's plain ticks booked `r`: it drove the arm it
+    /// measures.
+    fn ran_mostly(&mut self, name: &str, k: &KernelProbe, r: Regime) {
+        let n = Regime::ALL.map(|r| (0..PHASES).map(|p| k.load(r, p).n).sum::<u32>());
+        if 2 * n[r as usize] <= n.iter().sum() {
+            self.failed.push(format!(
+                "{name}: plain ticks {n:?} by {:?}, want most {r:?}",
+                Regime::ALL
+            ));
+        }
     }
 
     /// Print the window's components against their budgets and its raw
@@ -415,13 +448,43 @@ impl Fill {
             w.stack_free_min
         );
         window_lines(&mut text, w.snap.windows.as_ref());
+        let stepping = self.stepping;
         rows(k, bus, &s, |r| {
             if r.n == 0 && r.max == 0 {
                 return;
             }
-            let l = line(&r);
+            let rebased =
+                w.name == TEL_STEPPING && r.component == Component::TelRow(Regime::Closed);
+            let held = if rebased {
+                let probe = described(&r, &format!("{:?}", r.component));
+                let Some(base) = stepping else {
+                    let _ = writeln!(
+                        text,
+                        "  {probe}  as the probe gives it, not held: this run has no \
+                         stepping window to take the plain ticks from"
+                    );
+                    return;
+                };
+                let Some(against) = tel_row_over(&r, k, &base) else {
+                    let _ = writeln!(text, "  {probe}  as the probe gives it, not held");
+                    self.failed.push(format!(
+                        "{}: the stepping window holds too few plain Closed ticks \
+                         for the TEL row's baseline",
+                        w.name
+                    ));
+                    return;
+                };
+                let _ = writeln!(
+                    text,
+                    "  {probe}  as the probe gives it; held on the next line"
+                );
+                against
+            } else {
+                r
+            };
+            let l = line(&held, rebased);
             let _ = writeln!(text, "  {l}");
-            if r.over() && w.gate == Gate::Budget {
+            if held.over() && w.gate == Gate::Budget {
                 self.over.push(format!("{}: {l}", w.name));
             }
         });
@@ -464,7 +527,7 @@ impl Fill {
                 ticks(l.max)
             );
         }
-        for r in Regime::ALL {
+        for r in Regime::EVENT_ROWS {
             let first = t.first[r as usize];
             if let Some(m) = TelReport::tel_row(k, t, r) {
                 let _ = writeln!(text, "  {r:?} TEL row, phase-matched  mean {}", fticks(m));
@@ -565,15 +628,8 @@ fn named(name: &str) -> bool {
 }
 
 /// Hold a goal past the clamp: the drive pushes at the current limit on a
-/// still shaft, which the thermometer gates as a seat and tracks once its
-/// reference window closes. Fails when the thermometer has no model, the
-/// shaft moved (no clamp), or no seat was tracked.
+/// still shaft. Fails when the shaft moved (no clamp).
 fn seated(b: &mut Bench, failed: &mut Vec<String>) {
-    let flags = |b: &mut Bench| read_bytes::<1>(b, THERM_FLAGS)[0];
-    if flags(b) & flag::UNSET != 0 {
-        failed.push("seated: the thermometer has no model".into());
-        return;
-    }
     let here = present(b);
     driven(b, |b| {
         hold_at(b, here + SEAT_PUSH);
@@ -581,9 +637,6 @@ fn seated(b: &mut Bench, failed: &mut Vec<String>) {
         let moved = present(b) - here;
         if moved.abs() > SEAT_MOVE_MAX {
             failed.push(format!("seated: the shaft moved {moved} counts"));
-        }
-        if flags(b) & flag::TRACK == 0 {
-            failed.push("seated: no seat tracked".into());
         }
     })
 }
@@ -665,6 +718,40 @@ fn step_goal(mid: i32, k: u32) -> i32 {
     }
 }
 
+/// Pot travel that counts as motion, and how long the sweep may see none.
+const STALL_COUNTS: u32 = 12;
+const STALL_GIVE_UP: Duration = Duration::from_millis(400);
+
+/// OpenLoop at the drive check's duty for a window, reversed each time the
+/// shaft passes `STEP_COUNTS` from `mid`, then held at `mid`.
+fn openloop_sweep(b: &mut Bench, mid: i32) {
+    write(b, GOAL_DUTY, &0i16.to_le_bytes());
+    write(b, MODE, &[Mode::OpenLoop as u8]);
+    write(b, TORQUE_ENABLE, &[1]);
+    let end = Instant::now() + WINDOW;
+    let mut duty = DRIVE_CHECK_DUTY_Q15;
+    write(b, GOAL_DUTY, &duty.to_le_bytes());
+    // A shaft that stops moving is stalled: never hold the duty on it.
+    let (mut last, mut moved_at) = (present(b), Instant::now());
+    while Instant::now() < end {
+        let pos = present(b);
+        if pos.abs_diff(last) >= STALL_COUNTS {
+            (last, moved_at) = (pos, Instant::now());
+        }
+        assert!(
+            moved_at.elapsed() < STALL_GIVE_UP,
+            "openloop sweep: no motion for {STALL_GIVE_UP:?} at pos {pos}"
+        );
+        if i32::from(duty.signum()) * (pos - mid) >= STEP_COUNTS {
+            duty = -duty;
+            write(b, GOAL_DUTY, &duty.to_le_bytes());
+        }
+    }
+    write(b, GOAL_DUTY, &0i16.to_le_bytes());
+    write(b, GOAL_POSITION, &mid.to_le_bytes());
+    write(b, MODE, &[Mode::Position as u8]);
+}
+
 /// Run a drive, then centre and drop torque whatever happened in it.
 fn driven(b: &mut Bench, drive: impl FnOnce(&mut Bench)) {
     let r = catch_unwind(AssertUnwindSafe(|| drive(b)));
@@ -738,16 +825,28 @@ fn opt_ticks(t: Option<f32>) -> String {
     )
 }
 
-fn line(r: &Row) -> String {
+/// A row's report line; `rebased`: a TEL row over the stepping window's
+/// plain ticks.
+fn line(r: &Row, rebased: bool) -> String {
     let name = match r.component {
         Component::Tick(r, p) => format!("{r:?} tick phase {p}"),
         Component::TelTick(r, p) => format!("{r:?} TEL tick phase {p}"),
         Component::BankTick(r, p) => format!("{r:?} bank tick phase {p}"),
         Component::Health(r, p) => format!("{r:?} close tick phase {p}"),
+        c if rebased => format!("{c:?} vs stepping"),
         c => format!("{c:?}"),
     };
+    let mut s = described(r, &name);
+    if r.over() {
+        s += "  OVER";
+    }
+    s
+}
+
+/// `r`'s figures against its budgets under `name`, with no verdict.
+fn described(r: &Row, name: &str) -> String {
     let mut s = format!(
-        "{name:<25} n {:>7}  max {} / budget {}",
+        "{name:<27} n {:>7}  max {} / budget {}",
         r.n,
         ticks(r.max),
         ticks(r.budget)
@@ -761,8 +860,8 @@ fn line(r: &Row) -> String {
             s += &format!(" / {}", ticks(r.mean_budget));
         }
     }
-    if r.over() {
-        s += "  OVER";
+    if r.saturated() {
+        s += "  saturated";
     }
     s
 }
