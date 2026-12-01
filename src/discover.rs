@@ -1,4 +1,4 @@
-//! Hardware-suite discovery: the protocol sec 9.2 prefix-tree walk over
+//! Hardware-suite discovery: the protocol sec 8.2 prefix-tree walk over
 //! broadcast ENUM. A UART has no bit arbitration (a servo does not
 //! hear its own TX), so simultaneous ENUM responses arrive as garbage - and
 //! garbage IS the collision signal that drives the descent. Probes ride
@@ -13,7 +13,7 @@ use osc_protocol::wire::{Id, Inst, MgmtOp, Opcode, ResultCode, UID_LEN};
 
 use crate::wire::Wire;
 
-/// Post-collision settle (protocol sec 8 pacing; the client walk's
+/// Post-collision settle (the client walk's
 /// fleet-measured margin).
 const PROBE_SETTLE: Duration = Duration::from_millis(5);
 
@@ -30,7 +30,7 @@ enum EnumOutcome {
 
 /// One broadcast ENUM exchange, classified from the engine's terminal
 /// evidence. `prefix` carries `ceil(prefix_len/8)` LSB-first bytes
-/// (protocol sec 9.2).
+/// (protocol sec 8.2).
 fn enum_query(w: &mut Wire, prefix_len: u8, prefix: &[u8]) -> Result<EnumOutcome> {
     let mut payload = vec![MgmtOp::Enum as u8, prefix_len];
     payload.extend_from_slice(prefix);
@@ -57,7 +57,7 @@ fn enum_query(w: &mut Wire, prefix_len: u8, prefix: &[u8]) -> Result<EnumOutcome
         _ => EnumOutcome::Collision,
     };
     if out == EnumOutcome::Collision {
-        // Parked resolvers need their starve horizon (sec 8) before the
+        // Parked resolvers need their starve horizon (protocol sec 3.4) before the
         // next probe reads crisply.
         w.client().pause(PROBE_SETTLE);
     }
@@ -99,10 +99,10 @@ pub fn walk(w: &mut Wire) -> Result<Vec<Found>> {
         match out {
             EnumOutcome::Silent => {}
             // A clean One can be a synchronized-twin superposition reading
-            // back as a single frame (protocol sec 9.2) -- confirm it by
+            // back as a single frame (protocol sec 8.2) -- confirm it by
             // probing both children once: twins differing at this bit split
             // deterministically; twins agreeing land together in one child
-            // where the protocol sec 9.2 slot draw re-rolls (a fresh 1-in-SLOTS shot at
+            // where the protocol sec 8.2 slot draw re-rolls (a fresh 1-in-SLOTS shot at
             // unison instead of a permanent hide). A confirmed One -- or one
             // at the full-UID depth, where a lone matcher is structural --
             // is accepted.

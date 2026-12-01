@@ -1,5 +1,5 @@
 use bench::osc::{build_read, build_write};
-use osc_servo_core::regions::control::addr::lifecycle::GOAL_VELOCITY;
+use osc_servo_abi::table::control::addr::lifecycle::GOAL_VELOCITY;
 use serial_test::serial;
 
 use crate::support::bench;

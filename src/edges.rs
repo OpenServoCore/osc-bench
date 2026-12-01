@@ -134,7 +134,7 @@ fn next_fall_in(edges: &[WireEdge], lo: i64, hi: i64) -> Option<usize> {
 pub(crate) mod tests {
     use super::*;
     use crate::osc::{build_ping, build_read, parse_exchange};
-    use osc_protocol::crc::osc_crc;
+    use osc_protocol::crc::checksum as osc_crc;
 
     /// Emit one 8N1 character's real edges (transitions of
     /// start + LSB-first data + stop) at `start`.

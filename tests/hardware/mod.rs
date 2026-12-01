@@ -1,6 +1,6 @@
 //! Hardware-in-the-loop bench suite: drives a flashed V006 through the
-//! osc-adapter, exercising the osc-native happy path (`docs/osc-native-protocol.md`
-//! sec 5) plus the turnaround metric. One file per instruction concern;
+//! osc-adapter, exercising the osc-native happy path (protocol
+//! sec 4) plus the turnaround metric. One file per instruction concern;
 //! [`support`] owns the shared adapter wire, env config, and serialisation.
 //!
 //! Run with the bench attached, e.g.:

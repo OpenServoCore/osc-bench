@@ -21,7 +21,7 @@ struct Args {
     /// Print a line per ping.
     #[arg(short, long)]
     verbose: bool,
-    /// Corrupt the wire CRC: every ping must draw SILENCE (protocol sec 5.3 layer 1 --
+    /// Corrupt the wire CRC: every ping must draw SILENCE (protocol sec 4.3 layer 1 --
     /// a bad frame is never answered) and bump the servo's crc_fail counter.
     #[arg(long, default_value_t = false)]
     corrupt: bool,

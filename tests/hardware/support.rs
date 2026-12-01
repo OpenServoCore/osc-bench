@@ -22,19 +22,20 @@ use bench::osc::{
     Exchange, ExchangeError, RESCUE_PULSE_US, StatusFrame, build_read, build_write, parse_exchange,
 };
 use bench::run::{BurstCycle, BurstReport, Report, burst_measure, capture, measure, xfer};
+use bench::stall::TimedCapture;
 use bench::wire::Wire;
 use bench::{BOOT_BAUD, RESCUE_BAUD, SUPPORTED_BAUDS};
 use osc_client::{DEFAULT_GUARD, StreamReply};
 use osc_protocol::build;
 use osc_protocol::tel::{CHUNKS_MAX, Chunks};
 use osc_protocol::wire::{Id, Inst, Opcode, ResultCode};
-use osc_servo_core::Mode;
-use osc_servo_core::regions::config::addr::common::BAUD_RATE_IDX;
-use osc_servo_core::regions::control::addr::lifecycle::{
+use osc_servo_abi::table::Mode;
+use osc_servo_abi::table::config::addr::common::BAUD_RATE_IDX;
+use osc_servo_abi::table::control::addr::lifecycle::{
     GOAL_DUTY, GOAL_POSITION, MODE, TORQUE_ENABLE,
 };
-use osc_servo_core::regions::control::addr::tel::{TEL_CHUNK0_ADDR, TEL_COUNT};
-use osc_servo_core::regions::telemetry::addr::tick::POS;
+use osc_servo_abi::table::control::addr::tel::{TEL_CHUNK0_ADDR, TEL_COUNT};
+use osc_servo_abi::table::telemetry::addr::tick::POS;
 
 const _: () = assert!(TEL_CHUNK0_ADDR + 4 * CHUNKS_MAX as u16 == TEL_COUNT);
 
@@ -55,7 +56,7 @@ pub struct Bench {
     goal_rails: RangeInclusive<i32>,
     /// The servo's configured baud, read once: what a reboot returns to
     /// and where every test leaves the bus. Rescue leaves the register
-    /// untouched (protocol sec 9.1), so it reads true from a parked servo.
+    /// untouched (protocol sec 8.1), so it reads true from a parked servo.
     home_baud: u32,
     /// Exchanges run through the engine rather than [`Wire::send_frame`].
     engine_frames: u64,
@@ -227,7 +228,20 @@ impl Bench {
         xfer(&mut self.wire, wire, settle_ms)
     }
 
-    /// Rescue-pulse the bus (protocol sec 9.1) and follow it to the rescue baud.
+    /// One exchange with the drain record that places its quiet gap (see
+    /// [`bench::stall`]), ending at the parsed reply or after `window_ms`.
+    pub fn timed(&mut self, wire: &[u8], window_ms: u64) -> TimedCapture {
+        self.wire
+            .send_timed(wire, window_ms)
+            .expect("timed exchange")
+    }
+
+    /// Capture ticks per wire bit at the current baud.
+    pub fn bit_ticks(&self) -> u32 {
+        self.wire.bit_ticks()
+    }
+
+    /// Rescue-pulse the bus (protocol sec 8.1) and follow it to the rescue baud.
     pub fn rescue_pulse(&mut self) {
         self.wire.pulse_low(RESCUE_PULSE_US).expect("rescue pulse");
         // Servo-side confirm completes ~100 us after the pulse ends.
@@ -242,7 +256,7 @@ impl Bench {
         self.wire.set_baud(baud).expect("set host baud");
     }
 
-    /// protocol sec 9.2 prefix-tree walk at the current baud.
+    /// protocol sec 8.2 prefix-tree walk at the current baud.
     /// The DUT's UID via the prefix walk -- fleet-safe at any baud: the
     /// walk descends collisions (discover's algorithm), so it finds the DUT
     /// whether the bus holds one servo or a chain.
@@ -263,7 +277,7 @@ impl Bench {
         discover::walk(&mut self.wire).expect("prefix walk")
     }
 
-    /// protocol sec 9.3 CAL train: broadcast `announce`, then `breaks` bare breaks
+    /// protocol sec 8.3 CAL train: broadcast `announce`, then `breaks` bare breaks
     /// `gap_us` apart, crystal-paced by the adapter. The announce and the
     /// wire gap are separate on purpose -- a mismatch is the trim test's
     /// clock-offset injector.
@@ -302,7 +316,7 @@ impl Bench {
     }
 
     /// As [`Self::status_ok`] with a caller-chosen settle window -- SAVE and
-    /// FACTORY ack only after the flash stall completes (protocol sec 9.4), well past the
+    /// FACTORY ack only after the flash stall completes (protocol sec 8.4), well past the
     /// standard window.
     pub fn status_ok_within(&mut self, wire: &[u8], settle_ms: u64) -> StatusFrame {
         let ex = xfer(&mut self.wire, wire, settle_ms).expect("exchange");
@@ -316,7 +330,7 @@ impl Bench {
     }
 
     /// Assert the instruction reached the wire (its echo is captured) but drew
-    /// no status reply -- the NOREPLY / broadcast / COMMIT silence contract (protocol sec 5).
+    /// no status reply -- the NOREPLY / broadcast / COMMIT silence contract (protocol sec 4).
     pub fn expect_no_reply(&mut self, wire: &[u8]) {
         let (stamps, bit_ticks) = capture(&mut self.wire, wire, SETTLE_MS).expect("capture");
         match parse_exchange(&stamps, wire, bit_ticks) {
@@ -346,7 +360,7 @@ impl Bench {
 
     /// Switch the servo (and host) to `baud`: WRITE `baud_rate_idx`, take the
     /// ack at the OLD baud (the servo applies the change only once the ack has
-    /// drained, protocol sec 4.2), then follow. A no-op if already there.
+    /// drained, transport sec 3), then follow. A no-op if already there.
     pub fn switch_baud(&mut self, baud: u32) {
         if self.wire.current_baud() == baud {
             return;

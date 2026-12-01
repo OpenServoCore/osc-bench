@@ -2,7 +2,7 @@
 //! crystal (the same crystal that sets the host baud and paces CAL trains),
 //! so a servo reply's character starts, timed there, read the servo's clock
 //! against the bus reference with no servo-side state involved: the
-//! independent measurement a CAL trim is judged by (protocol sec 9.3).
+//! independent measurement a CAL trim is judged by (protocol sec 8.3).
 //!
 //! The servo's UART divisor is integer at every catalog rate, so its char
 //! pitch is exactly 10 bits of its own clock. A reply leaves in TX DMA arms

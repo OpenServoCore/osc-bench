@@ -1,4 +1,4 @@
-//! osc-native PROFILE read (protocol sec 5.2): configure a profile slot over the wire,
+//! osc-native PROFILE read (protocol sec 4.2): configure a profile slot over the wire,
 //! then measure TURNAROUND for the gathered scattered-telemetry reply and
 //! compare against the same bytes as a plain contiguous READ.
 
@@ -8,8 +8,8 @@ use bench::osc::{build_profile_config, build_read, build_read_profile};
 use bench::run::{Stats, measure};
 use clap::Parser;
 use osc_protocol::wire::ResultCode;
-use osc_servo_core::regions::telemetry::addr::refs::VREF_RAW;
-use osc_servo_core::regions::telemetry::addr::tick::{POS, VBUS_RAW, VMOTOR_A};
+use osc_servo_abi::table::telemetry::addr::refs::VREF_RAW;
+use osc_servo_abi::table::telemetry::addr::tick::{POS, VBUS_RAW, VMOTOR_A};
 
 /// pos+vbus_raw(4) at 2 mod 4 + vbus_raw+ntc_raw(4) word-aligned +
 /// vmotor_a(2) + vref_raw(2), word-aligned: the scatter
@@ -57,7 +57,7 @@ fn main() -> Result<()> {
         .collect::<Result<_>>()?;
     let total: usize = spans.iter().map(|&(_, c)| c as usize).sum();
 
-    // Configure the slot (one ordinary WRITE, protocol sec 5.2) and take the ack.
+    // Configure the slot (one ordinary WRITE, protocol sec 4.2) and take the ack.
     let config = build_profile_config(id, args.slot, &spans);
     measure(&mut client, &config, 1, SETTLE_MS, false, |ex| {
         if ex.status.result != Some(ResultCode::Ok) {

@@ -10,7 +10,7 @@ use std::time::Duration;
 use anyhow::{Result, anyhow, bail};
 use osc_client::record::WIRE_BURST_STREAM_MAX;
 use osc_protocol::wire::{Inst, Opcode, ResultCode};
-use osc_servo_core::regions::config::addr::pos_phys::{POS_MAX_PHYS_COUNTS, POS_MIN_PHYS_COUNTS};
+use osc_servo_abi::table::config::addr::pos_phys::{POS_MAX_PHYS_COUNTS, POS_MIN_PHYS_COUNTS};
 
 use crate::cli::SETTLE_MS;
 use crate::edges::BStamp;
@@ -168,7 +168,7 @@ pub struct BurstCycle {
     pub expect: Option<Vec<u8>>,
 }
 
-/// The production hot loop for one servo (`osc-native-protocol.md` sec 5.2): a
+/// The production hot loop for one servo: a
 /// broadcast `GWRITE(HOLD)` staging `value` at `addr`, a broadcast `COMMIT`, and
 /// a `GREAD` reading it back -- sent zero-gap. The GREAD reply must already carry
 /// `value` (commit-before-read), so a stale read-back means a silently-dropped

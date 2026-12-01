@@ -1,4 +1,4 @@
-//! Clock-trim on silicon (protocol sec 9.3): the CAL ruler is the only
+//! Clock-trim on silicon (protocol sec 8.3): the CAL ruler is the only
 //! input to the trim.
 //!
 //! - Plant direction: the lying-announce train injects a known
@@ -19,8 +19,8 @@ use std::time::Duration;
 
 use bench::osc::{build_cal, build_instruction, build_read};
 use osc_protocol::wire::{Inst, Opcode};
-use osc_servo_core::regions::control::addr::lifecycle::GOAL_POSITION;
-use osc_servo_core::regions::telemetry::addr::common::TRIM_STEPS;
+use osc_servo_abi::table::control::addr::lifecycle::GOAL_POSITION;
+use osc_servo_abi::table::telemetry::addr::common::TRIM_STEPS;
 use serial_test::serial;
 
 use super::support::{Bench, SETTLE_MS, bench};
@@ -68,7 +68,7 @@ fn train(b: &mut Bench, announce_gap_us: u16) {
 }
 
 /// Converge the CAL loop and return the converged trim and the trains it
-/// took (protocol sec 9.3: converged = the read-back stable between
+/// took (protocol sec 8.3: converged = the read-back stable between
 /// trains). Two trains from boot; more when the trim enters off-center - a
 /// fixed pair clamped to STEPS_MAX leaves a railed trim 7 steps short, and
 /// `|start| <= 8` cannot tell that from converged (bench: a lie read +2,

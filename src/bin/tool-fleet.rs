@@ -1,5 +1,5 @@
 //! Fleet chain timing on silicon: one broadcast GREAD listing every servo,
-//! the replies arriving as a snoop-sequenced status chain (protocol sec 6) -- or the full
+//! the replies arriving as a snoop-sequenced status chain (protocol sec 5) -- or the full
 //! production cycle (`GWRITE(HOLD) + COMMIT + GREAD chain`, --hot) -- with
 //! per-slot chain-gap stats. The single-servo complement is `tool-burst`.
 
@@ -10,10 +10,10 @@ use bench::osc::{build_instruction, gread_uniform_payload, gwrite_uniform_payloa
 use bench::run::{BURST_VALUES, Stats, burst_goal_base, goal_rails};
 use bench::wire::Wire;
 use clap::Parser;
-use osc_protocol::crc::osc_crc;
+use osc_protocol::crc::checksum as osc_crc;
 use osc_protocol::frame::Header;
 use osc_protocol::wire::{Inst, Opcode, ResultCode};
-use osc_servo_core::regions::control::addr::lifecycle::GOAL_POSITION;
+use osc_servo_abi::table::control::addr::lifecycle::GOAL_POSITION;
 
 const GOAL_LEN: u16 = 4;
 const BCAST: u8 = 0xFE;

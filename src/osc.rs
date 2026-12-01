@@ -12,11 +12,11 @@
 //! The `+ 10 * bit_ticks` walks from the last echo byte's capture edge to the
 //! end of its stop bit (1 start + 8 data + 1 stop = 10 bit-times).
 
-use osc_protocol::crc::osc_crc;
-use osc_protocol::frame::{Header, Reboot};
-use osc_protocol::reply::FrameBuf;
-use osc_protocol::table::{PROFILE_SPANS_PER_SLOT, profile_slot_addr, profile_span_word};
+use osc_protocol::buf::FrameBuf;
+use osc_protocol::crc::checksum as osc_crc;
+use osc_protocol::frame::{Header, REBOOT_MODE_APP};
 use osc_protocol::wire::{Id, Inst, MgmtOp, Opcode, ResultCode, UID_LEN};
+use osc_servo_abi::table::profile::{SPANS_PER_SLOT, slot_addr, span_word};
 
 use crate::edges::BStamp;
 
@@ -26,11 +26,11 @@ const BREAK: u8 = 0x00;
 const BITS_PER_BYTE: u32 = 10;
 
 /// SAVE/FACTORY settle: the ack lands only after the erase + program stall
-/// (protocol sec 9.4 -- measured 5-10 ms; 50 ms is the host-timeout guidance).
+/// (measured 5-10 ms; the host waits 50 ms).
 pub const SAVE_SETTLE_MS: u64 = 50;
 /// Post-reset boot time before the servo answers again, with margin.
 pub const REBOOT_SETTLE_MS: u64 = 100;
-/// Host rescue pulse (protocol sec 9.1): the servo confirm threshold is ~300 us of
+/// Host rescue pulse (protocol sec 8.1): the servo confirm threshold is ~300 us of
 /// dominant low; 400 gives margin without meaningfully holding the bus.
 // ~3x the servo's 300 us sampler floor: the main-loop sampler's cadence
 // rides the 20 kHz idle tick and jitters under ISR load, and repeats are
@@ -44,8 +44,7 @@ pub fn build_instruction(id: u8, op: Opcode, flags: u8, payload: &[u8]) -> Vec<u
     b.start(Id::new(id), Inst::instruction(op, flags));
     let p = payload.len();
     b.payload_mut()[..p].copy_from_slice(payload);
-    b.finish(p as u8);
-    b.seal();
+    b.finish(p).unwrap().seal();
     // frame()[0] is the 0x00 CRC-prefix the break replaces on the wire.
     b.frame()[1..].to_vec()
 }
@@ -65,29 +64,29 @@ pub fn build_read(id: u8, addr: u16, len: u16) -> Vec<u8> {
 /// WRITE that configures one whole profile slot: the given spans, remaining
 /// words zeroed (disabled).
 pub fn build_profile_config(id: u8, slot: u8, spans: &[(u16, u8)]) -> Vec<u8> {
-    assert!(spans.len() <= PROFILE_SPANS_PER_SLOT, "spans per slot cap");
-    let mut data = Vec::with_capacity(PROFILE_SPANS_PER_SLOT * 2);
+    assert!(spans.len() <= SPANS_PER_SLOT, "spans per slot cap");
+    let mut data = Vec::with_capacity(SPANS_PER_SLOT * 2);
     for &(addr, count) in spans {
-        data.extend_from_slice(&profile_span_word(addr, count).to_le_bytes());
+        data.extend_from_slice(&span_word(addr, count).to_le_bytes());
     }
-    data.resize(PROFILE_SPANS_PER_SLOT * 2, 0);
-    build_write(id, profile_slot_addr(slot), &data)
+    data.resize(SPANS_PER_SLOT * 2, 0);
+    build_write(id, slot_addr(slot), &data)
 }
 
-/// READ + PROFILE: the payload names a slot (protocol sec 5.2).
+/// READ + PROFILE: the payload names a slot (protocol sec 4.2).
 pub fn build_read_profile(id: u8, slot: u8) -> Vec<u8> {
     build_instruction(id, Opcode::Read, Inst::FLAG_PROFILE, &[slot])
 }
 
 /// Broadcast MGMT ENUM: `prefix_len` bits (0..=128) + `ceil(prefix_len/8)`
-/// prefix bytes, LSB-first bit stream (protocol sec 9.2; mirrors `EnumReq`).
+/// prefix bytes, LSB-first bit stream (protocol sec 8.2; mirrors `EnumReq`).
 pub fn build_enum(prefix_len: u8, prefix: &[u8]) -> Vec<u8> {
     let mut payload = vec![MgmtOp::Enum as u8, prefix_len];
     payload.extend_from_slice(prefix);
     build_instruction(Id::BROADCAST.as_byte(), Opcode::Mgmt, 0, &payload)
 }
 
-/// Broadcast MGMT ASSIGN: `uid(16)` + `new_id` (protocol sec 9.2; mirrors `AssignReq`).
+/// Broadcast MGMT ASSIGN: `uid(16)` + `new_id` (protocol sec 8.2; mirrors `AssignReq`).
 pub fn build_assign(uid: &[u8; UID_LEN], new_id: u8) -> Vec<u8> {
     let mut payload = vec![MgmtOp::Assign as u8];
     payload.extend_from_slice(uid);
@@ -95,7 +94,7 @@ pub fn build_assign(uid: &[u8; UID_LEN], new_id: u8) -> Vec<u8> {
     build_instruction(Id::BROADCAST.as_byte(), Opcode::Mgmt, 0, &payload)
 }
 
-/// Broadcast MGMT CAL announce (protocol sec 9.3; mirrors `CalReq`): commits the host to
+/// Broadcast MGMT CAL announce (protocol sec 8.3; mirrors `CalReq`): commits the host to
 /// follow with `gaps + 1` bare breaks spaced exactly `gap_us` apart. Draws no
 /// reply -- an ack's own break would enter the train.
 pub fn build_cal(gap_us: u16, gaps: u8) -> Vec<u8> {
@@ -105,26 +104,26 @@ pub fn build_cal(gap_us: u16, gaps: u8) -> Vec<u8> {
     build_instruction(Id::BROADCAST.as_byte(), Opcode::Mgmt, 0, &payload)
 }
 
-/// MGMT SAVE (protocol sec 9.4). The ack arrives only after the erase + program stall --
+/// MGMT SAVE (protocol sec 8.4). The ack arrives only after the erase + program stall --
 /// exchange with a SAVE-specific window, not the standard settle.
 pub fn build_save(id: u8) -> Vec<u8> {
     build_instruction(id, Opcode::Mgmt, 0, &[MgmtOp::Save as u8])
 }
 
-/// MGMT FACTORY (protocol sec 9.5): wipes both saved slots, acks (same stall caveat as
+/// MGMT FACTORY (protocol sec 8.5): wipes both saved slots, acks (same stall caveat as
 /// SAVE), then the servo reboots itself.
 pub fn build_factory(id: u8) -> Vec<u8> {
     build_instruction(id, Opcode::Mgmt, 0, &[MgmtOp::Factory as u8])
 }
 
-/// MGMT REBOOT into the app (protocol sec 9.5): acks first, then resets once
+/// MGMT REBOOT into the app (protocol sec 8.5): acks first, then resets once
 /// the ack has drained.
 pub fn build_reboot(id: u8) -> Vec<u8> {
     build_instruction(
         id,
         Opcode::Mgmt,
         0,
-        &[MgmtOp::Reboot as u8, Reboot::MODE_APP],
+        &[MgmtOp::Reboot as u8, REBOOT_MODE_APP],
     )
 }
 
@@ -177,7 +176,7 @@ pub struct Exchange {
     pub turnaround_ticks: u32,
     /// Stamp index one past the reply frame. Stamps beyond it are energy the
     /// parse ignored -- for broadcast ENUM that means a slot-delayed peer's
-    /// reply trailing the winner's clean frame (protocol sec 9.2): a collision, not a
+    /// reply trailing the winner's clean frame (protocol sec 8.2): a collision, not a
     /// unique match.
     pub stamps_end: usize,
 }
@@ -292,7 +291,7 @@ mod tests {
 
     #[test]
     fn build_ping_matches_wire_vector() {
-        // CRC-16/ARC over `01 03 10` = 0xFC50 (osc-native-protocol.md sec 3.2).
+        // CRC-16/ARC over `01 03 10` = 0xFC50 (protocol sec 3.2).
         assert_eq!(build_ping(1), [0x01, 0x03, 0x10, 0x50, 0xFC]);
     }
 

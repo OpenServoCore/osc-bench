@@ -1,4 +1,4 @@
-//! Single-board GREAD chain timing (`docs/osc-native-protocol.md` sec 6). We put
+//! Single-board GREAD chain timing (protocol sec 5). We put
 //! the DUT at a non-zero chain slot by listing a phantom id ahead of it, then
 //! watch how it sequences its reply on real silicon -- the timing the DES sim,
 //! with its zero-cost handlers, cannot measure.
@@ -6,8 +6,8 @@
 //! The phantom slot-0 servo does not exist, so this exercises the RECLAIM path:
 //! the DUT waits the full `response_deadline_us` window for the silent
 //! predecessor, then fires its own reply flagged `PredecessorSilent` -- the
-//! chain tail survives a silent predecessor (protocol sec 6, "error replies keep the chain
-//! alive") instead of collapsing. The reply must NOT come before the reclaim
+//! chain tail survives a silent predecessor (protocol sec 5, "Only silence leads to
+//! a reclaim") instead of collapsing. The reply must NOT come before the reclaim
 //! window elapses, or the DUT gave up on its predecessor too early.
 //!
 //! The complementary snoop-ADVANCE path (a live predecessor status the DUT sees
@@ -18,8 +18,8 @@
 use bench::osc::{build_instruction, gread_uniform_payload};
 use bench::run::Stats;
 use osc_protocol::wire::{Opcode, ResultCode};
-use osc_servo_core::regions::config::DEFAULT_RESPONSE_DEADLINE_US;
-use osc_servo_core::regions::identity::addr::common::MODEL_NUMBER;
+use osc_servo_abi::table::config::DEFAULT_RESPONSE_DEADLINE_US;
+use osc_servo_abi::table::identity::addr::common::MODEL_NUMBER;
 use serial_test::serial;
 
 use crate::support::bench;

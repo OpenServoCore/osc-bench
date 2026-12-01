@@ -14,6 +14,8 @@ use osc_client::wire::{Level, WireEdge};
 
 use crate::BOOT_BAUD;
 use crate::edges::{BStamp, stamps_from_capture};
+use crate::osc::parse_exchange;
+use crate::stall::TimedCapture;
 
 pub struct Wire {
     client: Client<NusbPipe>,
@@ -107,7 +109,7 @@ impl Wire {
     }
 
     /// Hold the wire dominant-low for `us` (>= 300 us on a powered fleet
-    /// IS a rescue declaration, protocol sec 9.1).
+    /// IS a rescue declaration, protocol sec 8.1).
     pub fn pulse_low(&mut self, us: u32) -> Result<()> {
         self.client
             .wire_pulse_low(us.try_into().context("pulse width caps at 65535 us")?)?;
@@ -116,7 +118,7 @@ impl Wire {
 
     /// `announce` frame + `breaks` bare law breaks `gap_us` apart on the
     /// adapter's crystal grid -- the gap deliberately decoupled from the
-    /// announce payload (protocol sec 9.3 trains through the engine always
+    /// announce payload (protocol sec 8.3 trains through the engine always
     /// pace what they announce; the lying train is the trim suite's
     /// injector).
     pub fn train(&mut self, announce: &[u8], gap_us: u32, breaks: u32) -> Result<()> {
@@ -134,7 +136,7 @@ impl Wire {
     /// Drain whatever capture currently holds and decode it. One-shot:
     /// callers pacing a longer window use [`Wire::collect_stamps`].
     pub fn drain_stamps(&mut self) -> Result<Vec<BStamp>> {
-        let edges = self.drain_edges_dry()?;
+        let edges = self.drain_edges_dry(&mut Vec::new())?;
         Ok(stamps_from_capture(edges, self.bit_ticks()))
     }
 
@@ -144,25 +146,55 @@ impl Wire {
     pub fn collect_stamps(&mut self, settle_ms: u64) -> Result<Vec<BStamp>> {
         let deadline = Instant::now() + Duration::from_millis(settle_ms);
         let mut edges = Vec::new();
+        let nows = &mut Vec::new();
         loop {
-            edges.extend(self.drain_edges_dry()?);
+            edges.extend(self.drain_edges_dry(nows)?);
             if Instant::now() >= deadline {
                 break;
             }
             std::thread::sleep(DRAIN_POLL);
         }
-        edges.extend(self.drain_edges_dry()?);
+        edges.extend(self.drain_edges_dry(nows)?);
         Ok(stamps_from_capture(edges, self.bit_ticks()))
     }
 
-    /// Drain until a poll answers empty. Overflow is a hard failure: the
-    /// capture lost edges, so any decode would lie -- state is reset and
-    /// the caller's measurement dies loudly.
-    fn drain_edges_dry(&mut self) -> Result<Vec<WireEdge>> {
+    /// Send `bytes` and poll-drain until its exchange parses or `window_ms`
+    /// passes, keeping the wire-release tick and every drain's `now`: what
+    /// [`crate::stall`] needs to tell whether a long quiet gap placed exactly.
+    pub fn send_timed(&mut self, bytes: &[u8], window_ms: u64) -> Result<TimedCapture> {
+        self.reset()?;
+        let release = self.client.wire_send(bytes)?;
+        self.frames_sent += 1;
+        let bit_ticks = self.bit_ticks();
+        let deadline = Instant::now() + Duration::from_millis(window_ms);
+        let mut edges = Vec::new();
+        let mut drain_nows = Vec::new();
+        loop {
+            edges.extend(self.drain_edges_dry(&mut drain_nows)?);
+            let stamps = stamps_from_capture(edges.clone(), bit_ticks);
+            if parse_exchange(&stamps, bytes, bit_ticks).is_ok() || Instant::now() >= deadline {
+                break;
+            }
+            std::thread::sleep(DRAIN_POLL);
+        }
+        edges.extend(self.drain_edges_dry(&mut drain_nows)?);
+        Ok(TimedCapture {
+            stamps: stamps_from_capture(edges, bit_ticks),
+            release,
+            drain_nows,
+        })
+    }
+
+    /// Drain until a poll answers empty, pushing each drain's `now` onto
+    /// `nows`. Overflow is a hard failure: the capture lost edges, so any
+    /// decode would lie. State is reset and the caller's measurement dies
+    /// loudly.
+    fn drain_edges_dry(&mut self, nows: &mut Vec<u32>) -> Result<Vec<WireEdge>> {
         let mut all = Vec::new();
         loop {
             self.stall.maybe_stall();
             let drain = self.client.drain_edges()?;
+            nows.push(drain.now);
             if std::env::var_os("BENCH_DUMP_EDGES").is_some() {
                 eprint!("[drain now={} n={}]", drain.now, drain.edges.len());
                 for e in &drain.edges {

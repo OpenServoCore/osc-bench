@@ -1,6 +1,6 @@
 use bench::osc::{build_instruction, build_read, build_write};
 use osc_protocol::wire::{Inst, Opcode};
-use osc_servo_core::regions::control::addr::lifecycle::GOAL_VELOCITY;
+use osc_servo_abi::table::control::addr::lifecycle::GOAL_VELOCITY;
 use serial_test::serial;
 
 use crate::support::bench;
@@ -8,7 +8,7 @@ use crate::support::bench;
 const BROADCAST: u8 = 0xFE;
 
 /// WRITE+HOLD stages the value (the live field stays put); a broadcast COMMIT
-/// applies it. osc collapses DXL's RegWrite/Action into HOLD + COMMIT (protocol sec 5). The
+/// applies it. osc collapses DXL's RegWrite/Action into HOLD + COMMIT (protocol sec 4). The
 /// original is restored (state discipline).
 #[serial]
 #[test]

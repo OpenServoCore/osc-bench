@@ -1,4 +1,4 @@
-//! protocol sec 9.1 rescue break on silicon: a dominant low reaches a servo at ANY
+//! protocol sec 8.1 rescue break on silicon: a dominant low reaches a servo at ANY
 //! configured baud and drops it to the rescue rate; reboot exits back to
 //! the configured baud. Plus the full field-recovery flow through rescue.
 //!
@@ -16,7 +16,7 @@ use bench::osc::{
 };
 use bench::{BOOT_BAUD, SUPPORTED_BAUDS, baud_index};
 use osc_protocol::wire::{Id, ResultCode};
-use osc_servo_core::regions::config::addr::common::BAUD_RATE_IDX;
+use osc_servo_abi::table::config::addr::common::BAUD_RATE_IDX;
 use serial_test::serial;
 
 use crate::support::bench;
@@ -48,7 +48,7 @@ fn rescue_reaches_a_servo_at_any_baud_and_reboot_exits() {
 
     // Recovery tail: pulse again (idempotent on a rescue-parked servo) so
     // the reboot reaches it regardless of what succeeded above -- then a
-    // broadcast REBOOT (silent, takes immediately, protocol sec 9.5) releases every
+    // broadcast REBOOT (silent, takes immediately, protocol sec 8.5) releases every
     // OTHER servo the bus-wide pulses parked at 0.5M; the fleet exits
     // rescue together and the bus leaves as found.
     b.rescue_pulse();

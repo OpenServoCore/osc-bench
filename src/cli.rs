@@ -72,8 +72,9 @@ pub fn parse_u16(s: &str) -> Result<u16> {
     })
 }
 
-/// The osc-servo descriptor the bench tools name fields through.
-const DESCRIPTOR: &str = include_str!("../../../descriptors/osc-servo/0.2.json");
+/// The osc-servo descriptor the bench tools name fields through: the
+/// newest layout osc-servo-abi ships.
+const DESCRIPTOR: &str = osc_servo_abi::descriptors::ALL[osc_servo_abi::descriptors::ALL.len() - 1];
 
 /// A control-table address: decimal, `0x` hex, or a descriptor field name.
 pub fn parse_addr(s: &str) -> Result<u16> {
@@ -89,7 +90,7 @@ pub fn parse_addr(s: &str) -> Result<u16> {
     }
 }
 
-/// Parse one profile span given as `addr:count` (protocol sec 5.2 bounds).
+/// Parse one profile span given as `addr:count`.
 pub fn parse_span(s: &str) -> Result<(u16, u8)> {
     let (a, c) = s
         .split_once(':')
@@ -105,7 +106,7 @@ pub fn parse_span(s: &str) -> Result<(u16, u8)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use osc_servo_core::regions::control::addr::lifecycle::GOAL_POSITION;
+    use osc_servo_abi::table::control::addr::lifecycle::GOAL_POSITION;
 
     #[test]
     fn decimal_hex_and_name_resolve_to_the_same_address() {

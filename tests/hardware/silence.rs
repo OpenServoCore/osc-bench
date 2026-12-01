@@ -1,13 +1,13 @@
 use bench::osc::{build_instruction, build_read, build_write};
 use osc_protocol::wire::{Inst, Opcode};
-use osc_servo_core::regions::control::addr::lifecycle::GOAL_VELOCITY;
+use osc_servo_abi::table::control::addr::lifecycle::GOAL_VELOCITY;
 use serial_test::serial;
 
 use crate::support::bench;
 
 const BROADCAST: u8 = 0xFE;
 
-/// A NOREPLY write draws no status frame (protocol sec 5 NOREPLY flag). We write the field's
+/// A NOREPLY write draws no status frame (protocol sec 4 NOREPLY flag). We write the field's
 /// current value back -- inert, but the write still executes silently.
 #[serial]
 #[test]
@@ -26,7 +26,7 @@ fn noreply_write_is_silent() {
     ));
 }
 
-/// A broadcast write is silent by addressing (protocol sec 5): no servo replies to 0xFE.
+/// A broadcast write is silent by addressing (protocol sec 4): no servo replies to 0xFE.
 #[serial]
 #[test]
 fn broadcast_write_is_silent() {

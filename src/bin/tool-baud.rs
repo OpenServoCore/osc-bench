@@ -1,6 +1,6 @@
 //! osc-native baud switch: WRITE the servo's baud register, take the ack at
 //! the OLD baud (the servo applies the change only after the ack drains,
-//! protocol sec 4.2), then follow it and verify with a ping at the new rate.
+//! transport sec 3), then follow it and verify with a ping at the new rate.
 
 use anyhow::{Result, anyhow, bail};
 use bench::baud_index;
@@ -8,8 +8,8 @@ use bench::cli::{Connect, SETTLE_MS, Target};
 use bench::osc::{build_ping, build_write};
 use bench::run::measure;
 use clap::Parser;
-use osc_protocol::table::BAUD_RATE_IDX;
 use osc_protocol::wire::ResultCode;
+use osc_servo_abi::table::addr::config::common::BAUD_RATE_IDX;
 
 #[derive(Parser, Debug)]
 #[command(about = "Switch a servo's baud and follow it (--baud = the current rate).")]

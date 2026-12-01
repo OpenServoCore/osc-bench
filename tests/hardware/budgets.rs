@@ -57,26 +57,26 @@ use bench::osc::{
 };
 use bench::probe::{self, Reader, Snapshot, tel_row_over};
 use osc_client::Outcome;
-use osc_protocol::table::{CRC_FAIL_COUNT, FRAMING_DROP_COUNT};
 use osc_protocol::tel::{Chunk, Chunks, StreamFrame};
 use osc_protocol::wire::{Opcode, ResultCode};
-use osc_servo_core::Mode;
+use osc_servo_abi::table::Mode;
+use osc_servo_abi::table::addr::telemetry::common::{CRC_FAIL_COUNT, FRAMING_DROP_COUNT};
+use osc_servo_abi::table::control::addr::lifecycle::{
+    GOAL_DUTY, GOAL_POSITION, MODE, TORQUE_ENABLE,
+};
+use osc_servo_abi::table::control::addr::tel::{TEL_CHUNK0_ADDR, TEL_COUNT};
+use osc_servo_abi::table::identity::addr::common::MODEL_NUMBER;
+use osc_servo_abi::table::telemetry::addr::estimates::THETA_HAT_Q16;
+use osc_servo_abi::table::telemetry::addr::health::{
+    STACK_FREE_MIN, TEL_DROP_COUNT, TICK_LOST_COUNT, TICK_OVER_COUNT,
+};
+use osc_servo_abi::table::telemetry::addr::tick::{CURRENT_RAW, POS, SAMPLE_TICK};
 use osc_servo_core::budget::probe::{
     Component, KernelProbe, LONG_TICKS, Row, Scenario, TEL_PER_TICK_NOISE, TelReport, TelStep,
     WindowProbe, rows, us,
 };
 use osc_servo_core::budget::{Frame, PHASES, Regime, TICKS_PER_US, WINDOW_TICKS};
 use osc_servo_core::kernel::HEALTH_LOST_MAX;
-use osc_servo_core::regions::control::addr::lifecycle::{
-    GOAL_DUTY, GOAL_POSITION, MODE, TORQUE_ENABLE,
-};
-use osc_servo_core::regions::control::addr::tel::{TEL_CHUNK0_ADDR, TEL_COUNT};
-use osc_servo_core::regions::identity::addr::common::MODEL_NUMBER;
-use osc_servo_core::regions::telemetry::addr::estimates::THETA_HAT_Q16;
-use osc_servo_core::regions::telemetry::addr::health::{
-    STACK_FREE_MIN, TEL_DROP_COUNT, TICK_LOST_COUNT, TICK_OVER_COUNT,
-};
-use osc_servo_core::regions::telemetry::addr::tick::{CURRENT_RAW, POS, SAMPLE_TICK};
 use serial_test::serial;
 
 use crate::support::{Bench, DRIVE_CHECK_DUTY_Q15, bench};
@@ -557,7 +557,7 @@ impl Fill {
             opt_ticks(rep.per_tick),
             opt_ticks(rep.steps),
             rep.steps_n,
-            osc_servo_core::tel::STREAM_SAMPLES_MAX
+            osc_servo_abi::tel::STREAM_SAMPLES_MAX
         );
         let _ = writeln!(
             text,
@@ -774,7 +774,7 @@ fn tel_burst(b: &mut Bench, failed: &mut Vec<String>, name: &str) {
             let rows: usize = r
                 .frames
                 .iter()
-                .filter_map(|f| StreamFrame::parse(SIX_FIELDS.row_bytes(), &f.payload))
+                .filter_map(|f| StreamFrame::parse(&f.payload, SIX_FIELDS.row_bytes()))
                 .map(|f| f.len())
                 .sum();
             if ack != Some(ResultCode::Ok)

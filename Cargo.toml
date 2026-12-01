@@ -11,7 +11,8 @@ license     = "MIT OR Apache-2.0"
 path = "src/lib.rs"
 
 [dependencies]
-osc-protocol = { git = "https://github.com/OpenServoCore/osc-protocol", branch = "main", features = ["software-crc"] }
+osc-protocol = { git = "https://github.com/OpenServoCore/osc-protocol", branch = "main" }
+osc-servo-abi = { git = "https://github.com/OpenServoCore/osc-servo-abi", branch = "main" }
 osc-client   = { git = "https://github.com/OpenServoCore/osc-client", branch = "main", features = ["bench"] }
 # The budget table and probe records; authoritative control-table addresses
 # for the hardware suite (host-linkable: no_std, never invokes

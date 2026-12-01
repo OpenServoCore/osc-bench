@@ -25,7 +25,7 @@ use bench::run::{
 };
 use clap::Parser;
 use osc_protocol::wire::{Inst, Opcode};
-use osc_servo_core::regions::control::addr::lifecycle::GOAL_POSITION;
+use osc_servo_abi::table::control::addr::lifecycle::GOAL_POSITION;
 
 const BCAST: u8 = 0xFE;
 /// goal_position width (i32), the GREAD/READ span these cycles read back.

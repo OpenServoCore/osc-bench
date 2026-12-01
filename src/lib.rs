@@ -11,6 +11,7 @@ pub mod edges;
 pub mod osc;
 pub mod probe;
 pub mod run;
+pub mod stall;
 pub mod wire;
 
 /// Wire bauds the firmware supports, in ascending order.
@@ -19,7 +20,7 @@ pub const SUPPORTED_BAUDS: [u32; 4] = [500_000, 1_000_000, 2_000_000, 3_000_000]
 /// Default baud the chip boots at.
 pub const BOOT_BAUD: u32 = 1_000_000;
 
-/// Rate every servo listens at after a rescue break (protocol sec 9.1) -- the floor of
+/// Rate every servo listens at after a rescue break (protocol sec 8.1) -- the floor of
 /// the option set, entered only via the rescue pulse.
 pub const RESCUE_BAUD: u32 = 500_000;
 
