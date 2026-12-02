@@ -23,25 +23,53 @@
 //! ```text
 //! cargo test --test usb_session -- --ignored --test-threads=1
 //! ```
+//!
+//! The receiver turn-on tests put masked work across the end of a bus
+//! frame. The adapter turns its receiver back on from a vector that the main
+//! loop masks while it serves one OUT packet, and it arms a frame while it
+//! serves that packet. So the immediate requests behind a PING in one packet
+//! are served under the mask while the PING's frame is on the wire. Each
+//! round sends every variant once: the PING alone, the PING followed by k
+//! GET_INFOs, and with the image's `bench` feature the PING followed by k
+//! GET_INFOs and one EDGE_DRAIN, by n EDGE_DRAINs, or behind one
+//! EDGE_DRAIN. A variant with a drain also gives its reach. The capture is
+//! reset ahead of the transfer and drained dry behind it, and the reach is
+//! the time from the reply's captured break fall to the last drain served
+//! inside the transfer. A reach of zero or more means the masked work was
+//! still running when the reply began. They need a servo at `BENCH_ID` at
+//! `BENCH_BAUD` and the adapter at high speed, and run once per bus rate.
+//! The counts per variant print as one table, so `--nocapture` belongs on
+//! the command line.
+//!
+//! ```text
+//! BENCH_BAUD=3000000 cargo test --test usb_session masked_work_behind_a_ping \
+//!     -- --ignored --nocapture --test-threads=1
+//! ```
 
+use std::collections::VecDeque;
 use std::env;
+use std::fmt::Write as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
+use bench::edges::stamps_from_capture;
+use bench::osc::{build_ping, masked_reach, parse_exchange};
 use futures_lite::future;
 use futures_timer::Delay;
-use nusb::transfer::{Control, ControlType, Recipient, RequestBuffer, TransferError};
+use nusb::transfer::{Control, ControlType, Queue, Recipient, RequestBuffer, TransferError};
 use nusb::{Interface, Speed};
 use osc_adapter_link::record::{
-    ERR_BAD_ID, ExchangeResult, GET_INFO, HEADER, INFO_LEN, OSC_EXCHANGE, RAILS, SET_BUS,
+    ERR_BAD_ID, ExchangeResult, FEATURE_INSTRUMENT, GET_INFO, HEADER, INFO_LEN, Info, OSC_EXCHANGE,
+    RAILS, SET_BUS,
 };
 use osc_adapter_link::request::{Command, Outcome};
 use osc_adapter_link::usb::{PID, USB_REQ_OPEN_SESSION, VID};
 use osc_client::session::{Record, Session};
+use osc_client::wire::EdgeDecoder;
 use osc_client::{Id, Inst, Opcode};
-use osc_host::link::MAX_RESPONSE;
+use osc_host::link::{DRAIN_MAX, MAX_RESPONSE};
 use osc_host::pipe::{IN_QUEUE_LEN, REQUEST_BUFFER_LEN};
 use osc_protocol::build;
 use osc_protocol::tel::{CHUNKS_MAX, Chunk, Chunks};
@@ -376,8 +404,8 @@ fn two_queued_transfers_at_high_speed_leave_every_request_whole() {
     }
 }
 
-/// Sets the adapter's bus rate to `BENCH_BAUD`.
-fn set_bus(i: &Interface, session: &mut Session) {
+/// Sets the adapter's bus rate to `BENCH_BAUD` and returns it.
+fn set_bus(i: &Interface, session: &mut Session) -> u32 {
     let bps = env::var("BENCH_BAUD")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -390,6 +418,7 @@ fn set_bus(i: &Interface, session: &mut Session) {
         matches!(got[..], [Record::Done { kind: SET_BUS, .. }]),
         "SET_BUS {bps}: {got:?}"
     );
+    bps
 }
 
 /// Arms one TEL burst on the bench servo. Returns its seq.
@@ -631,4 +660,591 @@ fn a_request_split_across_two_transfers_is_answered() {
             "round {round}: the PING drew {got:?}, where one DONE was due"
         );
     }
+}
+
+/// Rounds of the receiver turn-on tests. Each round sends every variant
+/// once, so drift over the sitting reaches every variant alike.
+const TURN_ON_ROUNDS: usize = 1000;
+/// GET_INFOs behind the PING. A GET_INFO's cost under the mask is not
+/// counted, so the sweep runs up to the most the IN queue takes in one
+/// section.
+const TURN_ON_INFOS: [usize; 7] = [1, 2, 4, 8, 16, 32, 64];
+/// EDGE_DRAINs of [`DRAIN_MAX`] behind the PING, up to the most the IN
+/// queue takes in one section at the largest answer.
+const TURN_ON_DRAINS: [usize; 3] = [1, 4, 15];
+/// The host's bound on one exchange's records, far past the adapter's
+/// window for a PING.
+const TURN_ON_WAIT: Duration = Duration::from_millis(100);
+/// Longer than the pacing gap that garble arms (64 byte times, protocol sec
+/// 3.4). Past it, the next PING's frame starts while its packet is served,
+/// not later from the pump.
+const PACING_CLEAR: Duration = Duration::from_millis(2);
+/// The largest EDGE_DRAIN answer holds `flags now fall_n rise_n` and
+/// [`DRAIN_MAX`] ticks of each edge.
+const DRAIN_DONE_MAX: usize = HEADER + 1 + 7 + 4 * DRAIN_MAX;
+/// The PING request holds the record head and `flags id inst window_us`.
+const PING_REQUEST_LEN: usize = HEADER + 7;
+
+/// An immediate request the turn-on variants put beside the PING.
+#[derive(Clone, Copy)]
+enum Immediate {
+    Info,
+    Drain,
+}
+
+impl Immediate {
+    fn encode(self, session: &mut Session, out: &mut Vec<u8>) -> u16 {
+        match self {
+            Immediate::Info => session.encode_get_info(out).seq,
+            Immediate::Drain => session.encode_edge_drain(out, DRAIN_MAX as u8).seq,
+        }
+    }
+
+    fn request_len(self) -> usize {
+        match self {
+            Immediate::Info => HEADER,
+            Immediate::Drain => HEADER + 1,
+        }
+    }
+
+    fn done_max(self) -> usize {
+        match self {
+            Immediate::Info => INFO_DONE_LEN,
+            Immediate::Drain => DRAIN_DONE_MAX,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Tally {
+    exchanges: u32,
+    ok: u32,
+    timeouts: u32,
+    other: u32,
+    garbled: u32,
+    rtt_sum: Duration,
+    rtt_n: u32,
+    rtt_worst: Duration,
+    /// Exchanges whose last drain ran at or after the reply's break fall.
+    reached: u32,
+    lost_reached: u32,
+    /// Exchanges whose last drain ran before the reply's break fall.
+    short: u32,
+    lost_short: u32,
+    unknown: u32,
+    /// The least and the most reach in ticks.
+    reach: Option<(i32, i32)>,
+}
+
+impl Tally {
+    fn lost(&self) -> u32 {
+        self.timeouts + self.other
+    }
+}
+
+/// One arrangement of the transfer: the immediates ahead of the PING and
+/// behind it.
+struct Variant {
+    label: String,
+    ahead: Vec<Immediate>,
+    behind: Vec<Immediate>,
+    tally: Tally,
+}
+
+impl Variant {
+    fn new(label: String, ahead: Vec<Immediate>, behind: Vec<Immediate>) -> Self {
+        Self {
+            label,
+            ahead,
+            behind,
+            tally: Tally::default(),
+        }
+    }
+
+    fn drains(&self) -> bool {
+        self.ahead
+            .iter()
+            .chain(&self.behind)
+            .any(|m| matches!(m, Immediate::Drain))
+    }
+
+    /// Whether one high-speed packet holds the transfer and an empty IN
+    /// queue has a slot for every answer, so the adapter serves the whole
+    /// transfer in one masked section.
+    fn fits_one_section(&self) -> bool {
+        let all: Vec<_> = self.ahead.iter().chain(&self.behind).collect();
+        let len = PING_REQUEST_LEN + all.iter().map(|m| m.request_len()).sum::<usize>();
+        let ahead_of_last: usize = all.iter().rev().skip(1).map(|m| m.done_max()).sum();
+        len <= BULK_MPS_HS && ahead_of_last + MAX_RESPONSE <= IN_QUEUE_LEN
+    }
+}
+
+/// The variants, the control first. The control is the PING alone in its
+/// transfer.
+fn turn_on_variants(instrument: bool) -> Vec<Variant> {
+    let mut v = vec![Variant::new("PING alone".into(), vec![], vec![])];
+    for k in TURN_ON_INFOS {
+        v.push(Variant::new(
+            format!("PING + {k} GET_INFO"),
+            vec![],
+            vec![Immediate::Info; k],
+        ));
+    }
+    if instrument {
+        for k in TURN_ON_INFOS {
+            let mut behind = vec![Immediate::Info; k];
+            behind.push(Immediate::Drain);
+            v.push(Variant::new(
+                format!("PING + {k} GET_INFO + EDGE_DRAIN"),
+                vec![],
+                behind,
+            ));
+        }
+        for n in TURN_ON_DRAINS {
+            v.push(Variant::new(
+                format!("PING + {n} EDGE_DRAIN"),
+                vec![],
+                vec![Immediate::Drain; n],
+            ));
+        }
+        v.push(Variant::new(
+            "EDGE_DRAIN + PING".into(),
+            vec![Immediate::Drain],
+            vec![],
+        ));
+    }
+    v
+}
+
+/// The bulk IN side of the turn-on tests: transfers stay queued between
+/// exchanges, so no record waits on a fresh submit.
+struct Reader {
+    q: Queue<RequestBuffer>,
+    session: Session,
+    ready: VecDeque<Record>,
+}
+
+impl Reader {
+    fn new(i: &Interface) -> Self {
+        let mut q = i.bulk_in_queue(EP_IN);
+        for _ in 0..2 {
+            q.submit(RequestBuffer::new(4096));
+        }
+        Self {
+            q,
+            session: Session::new(),
+            ready: VecDeque::new(),
+        }
+    }
+
+    /// The next record, or `None` once `until` passes without one.
+    fn next(&mut self, until: Instant) -> Option<Record> {
+        loop {
+            if let Some(r) = self.ready.pop_front() {
+                return Some(r);
+            }
+            let left = until.checked_duration_since(Instant::now())?;
+            let q = &mut self.q;
+            let done =
+                future::block_on(future::or(async { Some(q.next_complete().await) }, async {
+                    Delay::new(left).await;
+                    None
+                }))?;
+            self.session.on_bytes(&done.into_result().expect("bulk IN"));
+            self.q.submit(RequestBuffer::new(4096));
+            while let Some(r) = self.session.next_record().expect("records parse") {
+                self.ready.push_back(r);
+            }
+        }
+    }
+
+    /// Reads and drops records until the adapter goes quiet.
+    fn drain(&mut self) {
+        while self.next(Instant::now() + QUIET).is_some() {}
+    }
+}
+
+fn adapter_info(i: &Interface, session: &mut Session) -> Info {
+    let mut out = Vec::new();
+    let seq = session.encode_get_info(&mut out).seq;
+    send(i, out);
+    match &records(i)[..] {
+        [
+            Record::Done {
+                seq: s,
+                kind: GET_INFO,
+                result,
+            },
+        ] if *s == seq => Info::parse(result).expect("INFO parses"),
+        got => panic!("GET_INFO drew {got:?}"),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Verdict {
+    Ok,
+    Timeout,
+    Other,
+}
+
+/// Where the masked work stood when the reply's break fell, for a variant
+/// with an EDGE_DRAIN in its transfer.
+#[derive(Clone, Copy, Debug)]
+enum Reach {
+    /// The last drain of the transfer ran this many ticks after the reply's
+    /// break fall, negative when it ran before (`masked_reach`).
+    Ticks(i32),
+    /// No reach: a capture lapped, a drain went unanswered, or no reply
+    /// decoded from the capture.
+    Unknown,
+}
+
+/// What one exchange gave: the verdict, the time to the PING's DONE,
+/// whether its result carries garble, and the reach when the transfer held
+/// a drain.
+struct Seen {
+    verdict: Verdict,
+    rtt: Option<Duration>,
+    garbled: bool,
+    reach: Option<Reach>,
+}
+
+/// Sends one request in its own transfer and returns its DONE's result.
+fn immediate_done(
+    i: &Interface,
+    session: &mut Session,
+    reader: &mut Reader,
+    encode: impl FnOnce(&mut Session, &mut Vec<u8>) -> u16,
+) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let seq = encode(session, &mut out);
+    send(i, out);
+    let until = Instant::now() + TURN_ON_WAIT;
+    while let Some(r) = reader.next(until) {
+        if let Record::Done { seq: s, result, .. } = r
+            && s == seq
+        {
+            return Some(result);
+        }
+    }
+    None
+}
+
+fn drain_request(session: &mut Session, out: &mut Vec<u8>) -> u16 {
+    session.encode_edge_drain(out, DRAIN_MAX as u8).seq
+}
+
+/// The reach of one exchange from its drains: `masked` are the results of
+/// the drains in the transfer, in request order, and `after` those of the
+/// drains sent behind it until the capture ran dry. The capture sees the
+/// bus with the adapter's receiver on or off, so the reply's break fall is
+/// in it whether or not the adapter heard the reply.
+fn reach_of(masked: &[Vec<u8>], after: &[Vec<u8>], bit_ticks: u32) -> Reach {
+    let mut decoder = EdgeDecoder::default();
+    let mut edges = Vec::new();
+    let mut nows = Vec::new();
+    let mut lapped = false;
+    for (n, r) in masked.iter().chain(after).enumerate() {
+        let Some(d) = decoder.decode(r) else {
+            return Reach::Unknown;
+        };
+        if n < masked.len() {
+            nows.push(d.now);
+        }
+        lapped |= d.overflow;
+        edges.extend(d.edges);
+    }
+    let stamps = stamps_from_capture(edges, bit_ticks);
+    match parse_exchange(&stamps, &build_ping(bench_id().as_byte()), bit_ticks) {
+        Ok(ex) if !lapped => {
+            masked_reach(&nows, ex.reply_break_tick).map_or(Reach::Unknown, Reach::Ticks)
+        }
+        _ => Reach::Unknown,
+    }
+}
+
+/// One transfer of `ahead`, a PING to `BENCH_ID` and `behind`, read until
+/// the PING's DONE and every immediate's DONE are in. A PING that ends
+/// otherwise than COMPLETE or TIMEOUT, an answer missing within
+/// [`TURN_ON_WAIT`] and a record no request of the transfer owns count as
+/// other. A transfer that holds a drain starts on a reset capture and is
+/// followed by drains until the capture runs dry, for its reach.
+fn exchange_beside(
+    i: &Interface,
+    session: &mut Session,
+    reader: &mut Reader,
+    v: &Variant,
+    bit_ticks: u32,
+) -> Seen {
+    let drains = v.drains();
+    let reset = !drains
+        || immediate_done(i, session, reader, |s, out| s.encode_capture_reset(out).seq).is_some();
+    let mut out = Vec::new();
+    let mut owed: Vec<(u16, Immediate)> = v
+        .ahead
+        .iter()
+        .map(|&m| (m.encode(session, &mut out), m))
+        .collect();
+    let ping = session
+        .encode_submit(
+            &mut out,
+            &Command::Exchange {
+                id: bench_id(),
+                inst: Inst::instruction(Opcode::Ping, 0),
+                payload: &[],
+            },
+        )
+        .seq;
+    owed.extend(v.behind.iter().map(|&m| (m.encode(session, &mut out), m)));
+    let drain_seqs: Vec<u16> = owed
+        .iter()
+        .filter(|(_, m)| matches!(m, Immediate::Drain))
+        .map(|&(seq, _)| seq)
+        .collect();
+    let mut masked: Vec<(u16, Vec<u8>)> = Vec::new();
+    let start = Instant::now();
+    send(i, out);
+    let until = start + TURN_ON_WAIT;
+    let mut done = None;
+    let mut stray = false;
+    while done.is_none() || !owed.is_empty() {
+        let Some(r) = reader.next(until) else {
+            break;
+        };
+        match r {
+            Record::Done {
+                seq,
+                kind: OSC_EXCHANGE,
+                result,
+            } if seq == ping => done = Some((ExchangeResult::parse(&result), start.elapsed())),
+            Record::Error { seq, .. } if seq == ping => done = Some((None, start.elapsed())),
+            Record::Frame { seq, .. } if seq == ping => {}
+            Record::Done { seq, result, .. } if owed.iter().any(|&(s, _)| s == seq) => {
+                owed.retain(|&(s, _)| s != seq);
+                if drain_seqs.contains(&seq) {
+                    masked.push((seq, result));
+                }
+            }
+            _ => stray = true,
+        }
+    }
+    let Some((result, rtt)) = done else {
+        reader.drain();
+        return Seen {
+            verdict: Verdict::Other,
+            rtt: None,
+            garbled: false,
+            reach: drains.then_some(Reach::Unknown),
+        };
+    };
+    if !owed.is_empty() {
+        reader.drain();
+    }
+    let reach = drains.then(|| {
+        let mut after = Vec::new();
+        while after.len() < 16 {
+            let Some(r) = immediate_done(i, session, reader, drain_request) else {
+                return Reach::Unknown;
+            };
+            let dry = r.get(5..7) == Some(&[0, 0]);
+            after.push(r);
+            if dry {
+                break;
+            }
+        }
+        masked.sort_by_key(|&(seq, _)| drain_seqs.iter().position(|&s| s == seq));
+        let masked: Vec<Vec<u8>> = masked.into_iter().map(|(_, r)| r).collect();
+        if !reset || masked.len() != drain_seqs.len() {
+            return Reach::Unknown;
+        }
+        reach_of(&masked, &after, bit_ticks)
+    });
+    let garbled = result.is_some_and(|r| r.garble > 0);
+    let verdict = match result.map(|r| r.outcome) {
+        _ if stray || !owed.is_empty() => Verdict::Other,
+        Some(Outcome::Complete) => Verdict::Ok,
+        Some(Outcome::Timeout { .. }) => Verdict::Timeout,
+        _ => Verdict::Other,
+    };
+    Seen {
+        verdict,
+        rtt: Some(rtt),
+        garbled,
+        reach,
+    }
+}
+
+impl Tally {
+    fn add(&mut self, seen: &Seen) {
+        self.exchanges += 1;
+        match seen.verdict {
+            Verdict::Ok => self.ok += 1,
+            Verdict::Timeout => self.timeouts += 1,
+            Verdict::Other => self.other += 1,
+        }
+        self.garbled += u32::from(seen.garbled);
+        if let Some(rtt) = seen.rtt {
+            self.rtt_sum += rtt;
+            self.rtt_n += 1;
+            self.rtt_worst = self.rtt_worst.max(rtt);
+        }
+        let lost = u32::from(seen.verdict != Verdict::Ok);
+        match seen.reach {
+            None => {}
+            Some(Reach::Unknown) => self.unknown += 1,
+            Some(Reach::Ticks(t)) => {
+                if t >= 0 {
+                    self.reached += 1;
+                    self.lost_reached += lost;
+                } else {
+                    self.short += 1;
+                    self.lost_short += lost;
+                }
+                self.reach = Some(self.reach.map_or((t, t), |(lo, hi)| (lo.min(t), hi.max(t))));
+            }
+        }
+    }
+}
+
+fn turn_on_table(bps: u32, ticks_per_us: u32, variants: &[Variant]) -> String {
+    let mut t = format!(
+        "receiver turn-on at {bps} bit/s, servo {}\n\
+         {:<32} {:>9} {:>6} {:>8} {:>6} {:>8} {:>9} {:>10}   \
+         {:>7} {:>12} {:>5} {:>10} {:>7} {:>20}\n",
+        bench_id().as_byte(),
+        "variant",
+        "exchanges",
+        "ok",
+        "timeouts",
+        "other",
+        "garbled",
+        "rtt mean",
+        "rtt worst",
+        "reached",
+        "lost/reached",
+        "short",
+        "lost/short",
+        "unknown",
+        "reach us min..max"
+    );
+    let us = |ticks: i32| f64::from(ticks) / f64::from(ticks_per_us.max(1));
+    for v in variants {
+        let s = &v.tally;
+        let mean = s.rtt_sum.as_micros() / u128::from(s.rtt_n.max(1));
+        let _ = write!(
+            t,
+            "{:<32} {:>9} {:>6} {:>8} {:>6} {:>8} {:>6} us {:>7} us",
+            v.label,
+            s.exchanges,
+            s.ok,
+            s.timeouts,
+            s.other,
+            s.garbled,
+            mean,
+            s.rtt_worst.as_micros()
+        );
+        if v.drains() {
+            let range = s.reach.map_or("-".into(), |(lo, hi)| {
+                format!("{:.1}..{:.1}", us(lo), us(hi))
+            });
+            let _ = write!(
+                t,
+                "   {:>7} {:>12} {:>5} {:>10} {:>7} {:>20}",
+                s.reached, s.lost_reached, s.short, s.lost_short, s.unknown, range
+            );
+        }
+        t.push('\n');
+    }
+    t
+}
+
+/// Runs every variant [`TURN_ON_ROUNDS`] times and returns the table. Panics
+/// unless the control lost nothing, and with `gate` unless every variant,
+/// the EDGE_DRAIN ones among them, ran and lost nothing.
+fn masked_work_behind_a_ping(gate: bool) -> String {
+    assert_eq!(
+        speed(),
+        Some(Speed::High),
+        "the adapter must run at high speed: one packet then holds each transfer, \
+         and the adapter serves it in one masked section"
+    );
+    let i = claim();
+    open_session(&i).expect("OPEN_SESSION");
+    let mut session = Session::new();
+    let bps = set_bus(&i, &mut session);
+    let info = adapter_info(&i, &mut session);
+    assert_eq!(info.bps, bps, "INFO reports the rate SET_BUS set");
+    let bit_ticks = (u64::from(info.ticks_per_us) * 1_000_000 / u64::from(bps)) as u32;
+    let instrument = info.features & FEATURE_INSTRUMENT != 0;
+    if !instrument {
+        println!(
+            "EDGE_DRAIN variants skipped: the image has no `bench` feature (INFO features {:#06x})",
+            info.features
+        );
+    }
+    assert!(
+        instrument || !gate,
+        "the gate runs the EDGE_DRAIN variants: flash the image built with its `bench` feature"
+    );
+    let mut variants = turn_on_variants(instrument);
+    for v in &variants {
+        assert!(
+            v.fits_one_section(),
+            "{}: the transfer outgrows one packet or the IN queue's slots",
+            v.label
+        );
+    }
+    let mut reader = Reader::new(&i);
+    let first = exchange_beside(&i, &mut session, &mut reader, &variants[0], bit_ticks);
+    assert_eq!(
+        first.verdict,
+        Verdict::Ok,
+        "no servo answers a PING at BENCH_ID {} at {bps} bit/s",
+        bench_id().as_byte()
+    );
+    for _ in 0..TURN_ON_ROUNDS {
+        for v in &mut variants {
+            let seen = exchange_beside(&i, &mut session, &mut reader, v, bit_ticks);
+            v.tally.add(&seen);
+            if seen.verdict != Verdict::Ok {
+                sleep(PACING_CLEAR);
+            }
+        }
+    }
+    let table = turn_on_table(bps, info.ticks_per_us, &variants);
+    println!("{table}");
+    assert_eq!(
+        variants[0].tally.lost(),
+        0,
+        "the control lost exchanges, so the variants' counts say nothing:\n{table}"
+    );
+    if gate {
+        let lost: Vec<&str> = variants
+            .iter()
+            .filter(|v| v.tally.lost() > 0)
+            .map(|v| v.label.as_str())
+            .collect();
+        assert!(
+            lost.is_empty(),
+            "variants that lost exchanges: {lost:?}\n{table}"
+        );
+    }
+    table
+}
+
+/// Counts what each variant loses. The test judges the control alone: the
+/// bench reads the variants off the table.
+#[serial]
+#[test]
+#[ignore = "needs a servo at BENCH_ID and the adapter at high speed"]
+fn masked_work_behind_a_ping_is_counted_per_variant() {
+    masked_work_behind_a_ping(false);
+}
+
+/// The same run, passing only when no variant loses an exchange.
+#[serial]
+#[test]
+#[ignore = "needs a servo at BENCH_ID, the adapter at high speed and its `bench` feature"]
+fn masked_work_behind_a_ping_loses_no_reply() {
+    masked_work_behind_a_ping(true);
 }

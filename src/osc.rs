@@ -178,6 +178,18 @@ pub struct Exchange {
     /// reply trailing the winner's clean frame (protocol sec 8.2): a collision, not a
     /// unique match.
     pub stamps_end: usize,
+    /// The tick of the reply's break fall.
+    pub reply_break_tick: u32,
+}
+
+/// How far past a reply's break fall the masked work ran, in ticks: the
+/// last drain `now` taken inside the masked section, less the break fall.
+/// Zero or more means the work was still running when the reply began.
+/// Returns `None` without a drain.
+pub fn masked_reach(masked_nows: &[u32], reply_break_tick: u32) -> Option<i32> {
+    masked_nows
+        .last()
+        .map(|&now| now.wrapping_sub(reply_break_tick) as i32)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -268,6 +280,7 @@ pub fn parse_exchange(
         status,
         turnaround_ticks,
         stamps_end: reply_break_idx + footprint,
+        reply_break_tick: reply[0].tick,
     })
 }
 

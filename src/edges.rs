@@ -133,7 +133,7 @@ fn next_fall_in(edges: &[WireEdge], lo: i64, hi: i64) -> Option<usize> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::osc::{build_ping, build_read, parse_exchange};
+    use crate::osc::{build_ping, build_read, masked_reach, parse_exchange};
     use osc_protocol::crc::checksum as osc_crc;
 
     /// Emit one 8N1 character's real edges (transitions of
@@ -263,6 +263,38 @@ pub(crate) mod tests {
         assert_eq!(ex.status.id, 1);
         assert_eq!(ex.status.payload, [0x34, 0x12, 0x07]);
         assert_eq!(ex.stamps_end, stamps.len());
+    }
+
+    /// The receiver turn-on tests' classification: drains served under the
+    /// mask behind a PING reached the reply when the last one ran at or
+    /// after the reply's captured break fall.
+    #[test]
+    fn masked_reach_measures_the_last_drain_from_the_reply_break() {
+        let b = 6; // 3M
+        let sent = build_ping(1);
+        let mut edges = Vec::new();
+        frame_edges(2000, b, 3 * b, 10 * b, &sent, true, &mut edges);
+        let echo_end = 2000 + 13 * b + sent.len() as i64 * 10 * b;
+        let reply_fall = echo_end + 1400;
+        frame_edges(
+            reply_fall,
+            b,
+            5 * b,
+            10 * b,
+            &ping_status(1),
+            true,
+            &mut edges,
+        );
+        let ex =
+            parse_exchange(&stamps_from_edges(&edges, b as u32), &sent, b as u32).expect("parses");
+        assert_eq!(ex.reply_break_tick, reply_fall as u32);
+        let r = reply_fall as u32;
+        assert_eq!(masked_reach(&[r - 900, r + 30], r), Some(30), "reached");
+        assert_eq!(masked_reach(&[r], r), Some(0), "reached at the fall");
+        assert_eq!(masked_reach(&[r - 900, r - 40], r), Some(-40), "short");
+        assert_eq!(masked_reach(&[], r), None);
+        // Across the u32 wrap.
+        assert_eq!(masked_reach(&[5], u32::MAX - 4), Some(10));
     }
 
     #[test]
