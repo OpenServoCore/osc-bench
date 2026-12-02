@@ -11,6 +11,7 @@ license     = "MIT OR Apache-2.0"
 path = "src/lib.rs"
 
 [dependencies]
+osc-adapter-link = { git = "https://github.com/OpenServoCore/osc-host-ch32", branch = "main" }
 osc-protocol = { git = "https://github.com/OpenServoCore/osc-protocol", branch = "main" }
 osc-servo-abi = { git = "https://github.com/OpenServoCore/osc-servo-abi", branch = "main" }
 osc-client   = { git = "https://github.com/OpenServoCore/osc-client", branch = "main", features = ["bench"] }
@@ -27,6 +28,7 @@ serial_test = "3"
 futures-lite  = "2"
 futures-timer = "3"
 nusb          = "0.1"
+# The adapter's own sizes for the edge-drain end of the stall tests.
 osc-host      = { git = "https://github.com/OpenServoCore/osc-host-ch32", branch = "main" }
 
 [[test]]

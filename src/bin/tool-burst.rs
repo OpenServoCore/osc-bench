@@ -27,9 +27,9 @@ use clap::Parser;
 use osc_protocol::wire::{Inst, Opcode};
 use osc_servo_abi::table::control::addr::lifecycle::GOAL_POSITION;
 
-const BCAST: u8 = 0xFE;
-/// goal_position width (i32), the GREAD/READ span these cycles read back.
-const GOAL_LEN: u16 = 4;
+const BCAST: u8 = osc_protocol::wire::Id::BROADCAST.as_byte();
+/// goal_position width, the GREAD/READ span these cycles read back.
+const GOAL_LEN: u16 = osc_servo_abi::table::field::control::lifecycle::GOAL_POSITION.width();
 
 #[derive(Parser, Debug)]
 #[command(about = "Bombard a servo with zero-gap frame bursts and verify read-back.")]

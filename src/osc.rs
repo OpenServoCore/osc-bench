@@ -15,32 +15,30 @@
 use osc_protocol::buf::FrameBuf;
 use osc_protocol::crc::checksum as osc_crc;
 use osc_protocol::frame::{Header, REBOOT_MODE_APP};
-use osc_protocol::wire::{Id, Inst, MgmtOp, Opcode, ResultCode, UID_LEN};
-use osc_servo_abi::table::profile::{SPANS_PER_SLOT, slot_addr, span_word};
+use osc_protocol::wire::{Id, Inst, MAX_FRAME, MgmtOp, Opcode, ResultCode, UID_LEN};
+use osc_servo_abi::table::profile::{SPANS_PER_SLOT, SpanWord, slot_addr};
 
 use crate::edges::BStamp;
 
 /// Break byte / CRC prefix -- a `0x00` stamp marks a frame anchor on the wire.
-const BREAK: u8 = 0x00;
+const BREAK: u8 = osc_protocol::wire::ANCHOR_BYTE;
 /// Bit-times per byte on the wire: 1 start + 8 data + 1 stop.
-const BITS_PER_BYTE: u32 = 10;
+const BITS_PER_BYTE: u32 = osc_protocol::wire::CHAR_BIT_TIMES;
 
 /// SAVE/FACTORY settle: the ack lands only after the erase + program stall
-/// (measured 5-10 ms; the host waits 50 ms).
+/// (about 26 ms for a SAVE and 30 ms for a FACTORY, as
+/// `mgmt::save_and_factory_stall_times` measures; the host waits 50 ms).
 pub const SAVE_SETTLE_MS: u64 = 50;
 /// Post-reset boot time before the servo answers again, with margin.
 pub const REBOOT_SETTLE_MS: u64 = 100;
-/// Host rescue pulse (protocol sec 8.1): the servo confirm threshold is ~300 us of
-/// dominant low; 400 gives margin without meaningfully holding the bus.
-// ~3x the servo's 300 us sampler floor: the main-loop sampler's cadence
-// rides the 20 kHz idle tick and jitters under ISR load, and repeats are
-// idempotent -- a fat pulse costs nothing on a recovery path.
-pub const RESCUE_PULSE_US: u32 = 1_000;
+/// Host rescue pulse (protocol sec 8.1): a host holds the line low for at
+/// least 1 ms. Every servo switches on an unbroken low of 800 us or more.
+pub const RESCUE_PULSE_US: u32 = osc_protocol::wire::RESCUE_PULSE_HOST_US;
 
 /// Build the wire bytes (no CRC-prefix; the physical break carries it) for one
 /// host->servo instruction frame.
 pub fn build_instruction(id: u8, op: Opcode, flags: u8, payload: &[u8]) -> Vec<u8> {
-    let mut b = FrameBuf::<300>::new();
+    let mut b = FrameBuf::<MAX_FRAME>::new();
     b.start(Id::new(id), Inst::instruction(op, flags));
     let p = payload.len();
     b.payload_mut()[..p].copy_from_slice(payload);
@@ -67,7 +65,8 @@ pub fn build_profile_config(id: u8, slot: u8, spans: &[(u16, u8)]) -> Vec<u8> {
     assert!(spans.len() <= SPANS_PER_SLOT, "spans per slot cap");
     let mut data = Vec::with_capacity(SPANS_PER_SLOT * 2);
     for &(addr, count) in spans {
-        data.extend_from_slice(&span_word(addr, count).to_le_bytes());
+        let word = SpanWord::new(addr, count).expect("span within the word's bits");
+        data.extend_from_slice(&word.to_bits().to_le_bytes());
     }
     data.resize(SPANS_PER_SLOT * 2, 0);
     build_write(id, slot_addr(slot), &data)

@@ -33,9 +33,9 @@ const GAPS: u8 = 8;
 /// step effect, and still inside the per-gap T/16 sanity gate.
 const LIE_GAP_US: u16 = 392;
 /// One window's clamp (drivers `trim::STEPS_MAX`).
-const STEPS_MAX: i32 = 4;
+const STEPS_MAX: i32 = osc_servo_abi::device::CAL_TRAIN_STEPS_MAX as i32;
 /// The accumulated-trim rail (drivers `trim::TOTAL_MAX`).
-const TOTAL_MAX: i32 = 15;
+const TOTAL_MAX: i32 = osc_servo_abi::device::CAL_TOTAL_STEPS_MAX as i32;
 /// Trains the anchor may need: the trim enters this file wherever the
 /// last CAL left it (anywhere up to the rail), so the walk back from the
 /// rail at STEPS_MAX per train, one train to identify the step effect, one

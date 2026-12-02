@@ -119,10 +119,11 @@ impl Spread {
 mod tests {
     use std::collections::VecDeque;
 
+    use osc_adapter_link::record as rec;
     use osc_client::blocking::Client;
     use osc_client::pipe::{Pipe, PipeError};
     use osc_client::wire::{Level, WireEdge};
-    use osc_host::link::record as rec;
+    use osc_host::link::{DRAIN_MAX, MAX_RESPONSE};
     use osc_protocol::buf::FrameBuf;
     use osc_protocol::wire::{Id, Inst};
 
@@ -170,7 +171,7 @@ mod tests {
         }
 
         fn answer(&mut self, seq: u16, kind: u8, body: &[u8]) {
-            let mut buf = [0u8; rec::MAX_RESPONSE];
+            let mut buf = [0u8; MAX_RESPONSE];
             let rec = match kind {
                 rec::GET_INFO => rec::done(&mut buf, seq, kind, |r| {
                     rec::Info {
@@ -181,7 +182,7 @@ mod tests {
                     .write(r)
                 }),
                 rec::EDGE_DRAIN => {
-                    let max = (body[0] as usize).min(rec::DRAIN_MAX);
+                    let max = (body[0] as usize).min(DRAIN_MAX);
                     let falls = self.captured(Level::Low);
                     let rises = self.captured(Level::High);
                     let f = &falls[self.falls_at..(self.falls_at + max).min(falls.len())];

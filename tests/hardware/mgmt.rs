@@ -7,7 +7,8 @@ use bench::stall::{PLACEMENT_SPAN_TICKS, Spread, StallError, stall_ticks};
 use osc_protocol::wire::UID_LEN;
 use osc_servo_abi::table::config::addr::common::RESPONSE_DEADLINE_US;
 use osc_servo_abi::table::control::addr::lifecycle::TORQUE_ENABLE;
-use osc_servo_abi::table::telemetry::STATUS_FLAG_UNSAVED;
+use osc_servo_abi::table::field;
+use osc_servo_abi::table::telemetry::StatusFlags;
 use osc_servo_abi::table::telemetry::addr::common::STATUS_FLAGS;
 use serial_test::serial;
 
@@ -88,18 +89,34 @@ fn save_persists_across_reboot_until_factory() {
         RESPONSE_DEADLINE_US,
         &MARKER.to_le_bytes(),
     ));
-    let dirty_before =
-        b.status_ok(&build_read(id, STATUS_FLAGS, 1)).payload[0] & STATUS_FLAG_UNSAVED;
+    let dirty_before = b
+        .status_ok(&build_read(
+            id,
+            STATUS_FLAGS,
+            field::telemetry::common::STATUS_FLAGS.width(),
+        ))
+        .payload[0]
+        & StatusFlags::UNSAVED.bits();
 
     b.status_ok_within(&build_save(id), SAVE_SETTLE_MS);
-    let dirty_after =
-        b.status_ok(&build_read(id, STATUS_FLAGS, 1)).payload[0] & STATUS_FLAG_UNSAVED;
+    let dirty_after = b
+        .status_ok(&build_read(
+            id,
+            STATUS_FLAGS,
+            field::telemetry::common::STATUS_FLAGS.width(),
+        ))
+        .payload[0]
+        & StatusFlags::UNSAVED.bits();
 
     // REBOOT acks first, then resets; the marker must come back from flash.
     b.status_ok(&build_reboot(id));
     std::thread::sleep(std::time::Duration::from_millis(REBOOT_SETTLE_MS));
     let persisted = b
-        .status_ok(&build_read(id, RESPONSE_DEADLINE_US, 2))
+        .status_ok(&build_read(
+            id,
+            RESPONSE_DEADLINE_US,
+            field::config::common::RESPONSE_DEADLINE_US.width(),
+        ))
         .payload;
 
     // FACTORY wipes both slots and reboots itself back to board defaults.
@@ -110,7 +127,11 @@ fn save_persists_across_reboot_until_factory() {
     b.follow_baud(BOOT_BAUD);
     let rehomed = b.status_ok(&build_assign(&uid, id));
     let restored = b
-        .status_ok(&build_read(id, RESPONSE_DEADLINE_US, 2))
+        .status_ok(&build_read(
+            id,
+            RESPONSE_DEADLINE_US,
+            field::config::common::RESPONSE_DEADLINE_US.width(),
+        ))
         .payload;
     b.switch_baud(home_baud);
     b.status_ok_within(&build_save(id), SAVE_SETTLE_MS);
@@ -218,7 +239,13 @@ fn save_and_factory_stall_times() {
     let id = b.id();
     let home_baud = b.home_baud();
 
-    let torque = b.status_ok(&build_read(id, TORQUE_ENABLE, 1)).payload[0];
+    let torque = b
+        .status_ok(&build_read(
+            id,
+            TORQUE_ENABLE,
+            field::control::lifecycle::TORQUE_ENABLE.width(),
+        ))
+        .payload[0];
     assert_eq!(
         torque, 0,
         "torque is on: the servo refuses SAVE and FACTORY with torque on. Turn torque off and \
@@ -234,7 +261,11 @@ fn save_and_factory_stall_times() {
     );
 
     let orig: [u8; 2] = b
-        .status_ok(&build_read(id, RESPONSE_DEADLINE_US, 2))
+        .status_ok(&build_read(
+            id,
+            RESPONSE_DEADLINE_US,
+            field::config::common::RESPONSE_DEADLINE_US.width(),
+        ))
         .payload[..]
         .try_into()
         .expect("response_deadline_us is 2 bytes");

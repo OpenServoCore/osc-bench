@@ -5,7 +5,7 @@ use serial_test::serial;
 
 use crate::support::bench;
 
-const BROADCAST: u8 = 0xFE;
+const BROADCAST: u8 = osc_protocol::wire::Id::BROADCAST.as_byte();
 
 /// WRITE+HOLD stages the value (the live field stays put); a broadcast COMMIT
 /// applies it. osc collapses DXL's RegWrite/Action into HOLD + COMMIT (protocol sec 4). The

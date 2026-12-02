@@ -108,8 +108,9 @@ impl Wire {
         Ok(())
     }
 
-    /// Hold the wire dominant-low for `us` (>= 300 us on a powered fleet
-    /// IS a rescue declaration, protocol sec 8.1).
+    /// Hold the wire dominant-low for `us`. On a powered fleet 250 us or
+    /// more can switch a servo to the rescue baud, and 800 us or more
+    /// switches every servo (protocol sec 8.1).
     pub fn pulse_low(&mut self, us: u32) -> Result<()> {
         self.client
             .wire_pulse_low(us.try_into().context("pulse width caps at 65535 us")?)?;

@@ -19,7 +19,7 @@ use crate::wire::Wire;
 use osc_protocol::wire::ResultCode;
 
 /// Bit-times per character: 1 start + 8 data + 1 stop.
-const BITS_PER_CHAR: f64 = 10.0;
+const BITS_PER_CHAR: f64 = osc_protocol::wire::CHAR_BIT_TIMES as f64;
 
 /// Fewest characters a pitch fit takes: under this the quantization of the
 /// capture clock dominates any clock offset worth reading.

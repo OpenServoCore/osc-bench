@@ -24,7 +24,7 @@ use serial_test::serial;
 
 use crate::support::bench;
 
-const BCAST: u8 = 0xFE;
+const BCAST: u8 = osc_protocol::wire::Id::BROADCAST.as_byte();
 
 /// The DUT at chain slot 1 behind a silent phantom must reclaim the predecessor
 /// and reply `PredecessorSilent`, and only after waiting out the reclaim window.

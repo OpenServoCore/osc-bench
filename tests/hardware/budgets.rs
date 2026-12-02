@@ -65,6 +65,7 @@ use osc_servo_abi::table::control::addr::lifecycle::{
     GOAL_DUTY, GOAL_POSITION, MODE, TORQUE_ENABLE,
 };
 use osc_servo_abi::table::control::addr::tel::{TEL_CHUNK0_ADDR, TEL_COUNT};
+use osc_servo_abi::table::field;
 use osc_servo_abi::table::identity::addr::common::MODEL_NUMBER;
 use osc_servo_abi::table::telemetry::addr::estimates::THETA_HAT_Q16;
 use osc_servo_abi::table::telemetry::addr::health::{
@@ -97,7 +98,7 @@ const POLLS: u32 = 2000;
 const GREADS: u32 = 200;
 /// Top of the unicast range: never assigned, so slot 0 stays silent.
 const PHANTOM_ID: u8 = 249;
-const BROADCAST: u8 = 0xFE;
+const BROADCAST: u8 = osc_protocol::wire::Id::BROADCAST.as_byte();
 const SLOW_BAUD: u32 = 1_000_000;
 /// `theta_hat_q16` holds pot counts in Q16.
 const THETA_FRAC_BITS: u32 = 16;
@@ -665,7 +666,13 @@ fn running(b: &mut Bench) {
 fn ticking(b: &mut Bench) -> bool {
     let id = b.id();
     let mut tick = || {
-        let ex = b.xfer(&build_read(id, SAMPLE_TICK, 4)).ok()?;
+        let ex = b
+            .xfer(&build_read(
+                id,
+                SAMPLE_TICK,
+                field::telemetry::tick::SAMPLE_TICK.width(),
+            ))
+            .ok()?;
         let p: [u8; 4] = ex.status.payload[..].try_into().ok()?;
         Some(u32::from_le_bytes(p))
     };

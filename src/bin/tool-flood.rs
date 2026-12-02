@@ -43,7 +43,8 @@ fn main() -> Result<()> {
     payload.extend(std::iter::repeat_n(0u8, args.bytes));
     let frame = build_instruction(args.target.id, Opcode::Write, Inst::FLAG_NOREPLY, &payload);
 
-    let per = frames_per_burst(frame.len());
+    let max_request = client.client().info().max_request as usize;
+    let per = frames_per_burst(max_request, frame.len());
     let frames: Vec<Vec<u8>> = std::iter::repeat_n(frame.clone(), per).collect();
 
     let deadline = Instant::now() + Duration::from_secs(args.secs);

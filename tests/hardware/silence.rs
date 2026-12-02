@@ -5,7 +5,7 @@ use serial_test::serial;
 
 use crate::support::bench;
 
-const BROADCAST: u8 = 0xFE;
+const BROADCAST: u8 = osc_protocol::wire::Id::BROADCAST.as_byte();
 
 /// A NOREPLY write draws no status frame (protocol sec 4 NOREPLY flag). We write the field's
 /// current value back -- inert, but the write still executes silently.

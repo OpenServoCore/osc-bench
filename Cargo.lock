@@ -93,6 +93,7 @@ dependencies = [
  "futures-lite",
  "futures-timer",
  "nusb",
+ "osc-adapter-link",
  "osc-client",
  "osc-host",
  "osc-protocol",
@@ -190,8 +191,9 @@ checksum = "4bd422bfb4f24a97243f60b6a4443e63d810c925d8da4bb2d8fde26a7c1d57ec"
 [[package]]
 name = "control-table"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/control-table?branch=main#e1f27f78453a3b3219c15680e9cfb9fbefc05348"
+source = "git+https://github.com/OpenServoCore/control-table?branch=main#5d55a8c0b38e0536f2a74ec48148706a1888aaf5"
 dependencies = [
+ "bitflags",
  "control-table-derive",
  "tinyslice",
 ]
@@ -199,7 +201,7 @@ dependencies = [
 [[package]]
 name = "control-table-derive"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/control-table?branch=main#e1f27f78453a3b3219c15680e9cfb9fbefc05348"
+source = "git+https://github.com/OpenServoCore/control-table?branch=main#5d55a8c0b38e0536f2a74ec48148706a1888aaf5"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -595,6 +597,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
+name = "osc-adapter-link"
+version = "0.1.0"
+source = "git+https://github.com/OpenServoCore/osc-host-ch32?branch=main#1f9a25446e0937f1cf5f94b80cf7d5f89680fc38"
+dependencies = [
+ "osc-protocol",
+ "tinyslice",
+]
+
+[[package]]
 name = "osc-board-file"
 version = "0.0.0"
 dependencies = [
@@ -608,7 +619,7 @@ dependencies = [
  "futures-lite",
  "futures-timer",
  "nusb",
- "osc-host",
+ "osc-adapter-link",
  "osc-integration",
  "osc-protocol",
  "osc-servo-abi",
@@ -619,8 +630,10 @@ dependencies = [
 
 [[package]]
 name = "osc-host"
-version = "0.0.0"
+version = "0.1.0"
+source = "git+https://github.com/OpenServoCore/osc-host-ch32?branch=main#1f9a25446e0937f1cf5f94b80cf7d5f89680fc38"
 dependencies = [
+ "osc-adapter-link",
  "osc-protocol",
  "osc-servo-abi",
  "tinyslice",
@@ -632,6 +645,7 @@ version = "0.0.0"
 dependencies = [
  "control-table",
  "log",
+ "osc-adapter-link",
  "osc-board-file",
  "osc-host",
  "osc-protocol",
@@ -651,13 +665,14 @@ dependencies = [
 [[package]]
 name = "osc-protocol"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-protocol?branch=main#31535332b851bf0498efffccebd27d38d3f22f20"
+source = "git+https://github.com/OpenServoCore/osc-protocol?branch=main#bda742cd094e12ac844b27b65d5dc7b52202242c"
 
 [[package]]
 name = "osc-servo-abi"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-servo-abi?branch=main#1130d4d1dfa3036f812081986a11037e60cb4afa"
+source = "git+https://github.com/OpenServoCore/osc-servo-abi?branch=main#139be1a88cd3e597ad555eb640081effd03b64ec"
 dependencies = [
+ "bitflags",
  "control-table",
  "osc-protocol",
 ]
@@ -667,7 +682,6 @@ name = "osc-servo-core"
 version = "0.2.1"
 dependencies = [
  "bbqueue",
- "bitflags",
  "control-table",
  "critical-section",
  "heapless",
@@ -994,7 +1008,7 @@ dependencies = [
 [[package]]
 name = "tinyslice"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/tinyslice#a5f6c00b08051fcab62fe0134b5fed0366fbdfee"
+source = "git+https://github.com/OpenServoCore/tinyslice#039cb82ff9d3f4643894691b9a2214cf4b2049aa"
 
 [[package]]
 name = "toml"

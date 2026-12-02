@@ -35,6 +35,7 @@ use osc_servo_abi::table::control::addr::lifecycle::{
     GOAL_DUTY, GOAL_POSITION, MODE, TORQUE_ENABLE,
 };
 use osc_servo_abi::table::control::addr::tel::{TEL_CHUNK0_ADDR, TEL_COUNT};
+use osc_servo_abi::table::field;
 use osc_servo_abi::table::telemetry::addr::tick::POS;
 
 const _: () = assert!(TEL_CHUNK0_ADDR + 4 * CHUNKS_MAX as u16 == TEL_COUNT);
@@ -142,7 +143,13 @@ impl Bench {
     }
 
     fn pos(&mut self) -> i32 {
-        let p = self.status_ok(&build_read(self.id, POS, 2)).payload;
+        let p = self
+            .status_ok(&build_read(
+                self.id,
+                POS,
+                field::telemetry::tick::POS.width(),
+            ))
+            .payload;
         i32::from(u16::from_le_bytes([p[0], p[1]]))
     }
 

@@ -5,6 +5,7 @@
 use anyhow::{Context, Result, bail};
 use clap::Args;
 use osc_client::descriptor::Descriptor;
+use osc_servo_abi::table::profile::SpanWord;
 
 use crate::wire::Wire;
 
@@ -97,7 +98,7 @@ pub fn parse_span(s: &str) -> Result<(u16, u8)> {
         .ok_or_else(|| anyhow::anyhow!("span is `addr:count`"))?;
     let addr = parse_u16(a)?;
     let count: u8 = c.parse()?;
-    if addr > 1023 || count == 0 || count > 63 {
+    if addr > SpanWord::ADDR_MAX || count == 0 || count > SpanWord::COUNT_MAX {
         bail!("span {s}: addr caps at 1023, count at 1..=63");
     }
     Ok((addr, count))

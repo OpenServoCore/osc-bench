@@ -8,9 +8,9 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail};
-use osc_client::record::WIRE_BURST_STREAM_MAX;
+use osc_adapter_link::record::HEADER;
 use osc_protocol::wire::{Inst, Opcode, ResultCode};
-use osc_servo_abi::table::config::addr::pos_phys::{POS_MAX_PHYS_COUNTS, POS_MIN_PHYS_COUNTS};
+use osc_servo_abi::table::config::field::pos_phys::{POS_MAX_PHYS_COUNTS, POS_MIN_PHYS_COUNTS};
 
 use crate::cli::SETTLE_MS;
 use crate::edges::BStamp;
@@ -21,7 +21,7 @@ use crate::osc::{
 use crate::wire::Wire;
 
 /// Broadcast id: group frames and COMMIT address every servo and draw no reply.
-const BROADCAST: u8 = 0xFE;
+const BROADCAST: u8 = osc_protocol::wire::Id::BROADCAST.as_byte();
 
 /// Burst cycles carry values `1..=BURST_VALUES` (see [`burst_measure_observed`]).
 pub const BURST_VALUES: i32 = 1000;
@@ -30,13 +30,17 @@ pub const BURST_VALUES: i32 = 1000;
 /// narrows them from the board default.
 pub fn goal_rails(w: &mut Wire, id: u8) -> Result<RangeInclusive<i32>> {
     let mut read = |addr: u16| -> Result<i32> {
-        let ex = xfer(w, &build_read(id, addr, 4), SETTLE_MS)?;
+        let ex = xfer(
+            w,
+            &build_read(id, addr, POS_MIN_PHYS_COUNTS.width()),
+            SETTLE_MS,
+        )?;
         match (ex.status.result, ex.status.payload.get(..4)) {
             (Some(ResultCode::Ok), Some(&[a, b, c, d])) => Ok(i32::from_le_bytes([a, b, c, d])),
             _ => bail!("id {id}: read of {addr:#06x}: {:?}", ex.status),
         }
     };
-    Ok(read(POS_MIN_PHYS_COUNTS)?..=read(POS_MAX_PHYS_COUNTS)?)
+    Ok(read(POS_MIN_PHYS_COUNTS.addr())?..=read(POS_MAX_PHYS_COUNTS.addr())?)
 }
 
 /// Offset that keeps the burst value schedule (sentinel 0, then
@@ -196,11 +200,12 @@ pub fn hot_loop_cycle(id: u8, addr: u16, value: i32) -> BurstCycle {
     }
 }
 
-/// How many copies of a `frame_len`-byte frame one wire burst carries: the
-/// adapter link takes [`WIRE_BURST_STREAM_MAX`] bytes of `len(1) frame`
-/// entries, and an over-long record desyncs the pipe.
-pub fn frames_per_burst(frame_len: usize) -> usize {
-    (WIRE_BURST_STREAM_MAX / (frame_len + 1)).max(1)
+/// How many copies of a `frame_len`-byte frame one wire burst carries: a
+/// WIRE_BURST takes `len(1) frame` entries up to the adapter's largest
+/// request (INFO `max_request`) less the record header (link sec 9), and an
+/// over-long record desyncs the pipe.
+pub fn frames_per_burst(max_request: usize, frame_len: usize) -> usize {
+    (max_request.saturating_sub(HEADER) / (frame_len + 1)).max(1)
 }
 
 /// A plain NOREPLY-write flood then a READ: `writes` back-to-back
@@ -434,11 +439,14 @@ mod tests {
 
     #[test]
     fn flood_bursts_fit_one_link_record() {
+        // The adapter's INFO `max_request`.
+        const MAX_REQUEST: usize = 512;
+        let stream_max = MAX_REQUEST - HEADER;
         for frame_len in [9, 10, 13, 168, 255] {
-            let per = frames_per_burst(frame_len);
-            assert!(per * (frame_len + 1) <= WIRE_BURST_STREAM_MAX);
-            assert!((per + 1) * (frame_len + 1) > WIRE_BURST_STREAM_MAX);
+            let per = frames_per_burst(MAX_REQUEST, frame_len);
+            assert!(per * (frame_len + 1) <= stream_max);
+            assert!((per + 1) * (frame_len + 1) > stream_max);
         }
-        assert_eq!(frames_per_burst(11), 42);
+        assert_eq!(frames_per_burst(MAX_REQUEST, 11), 42);
     }
 }

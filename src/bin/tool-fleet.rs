@@ -15,10 +15,10 @@ use osc_protocol::frame::Header;
 use osc_protocol::wire::{Inst, Opcode, ResultCode};
 use osc_servo_abi::table::control::addr::lifecycle::GOAL_POSITION;
 
-const GOAL_LEN: u16 = 4;
-const BCAST: u8 = 0xFE;
-const BREAK: u8 = 0x00;
-const BITS_PER_BYTE: u32 = 10;
+const GOAL_LEN: u16 = osc_servo_abi::table::field::control::lifecycle::GOAL_POSITION.width();
+const BCAST: u8 = osc_protocol::wire::Id::BROADCAST.as_byte();
+const BREAK: u8 = osc_protocol::wire::ANCHOR_BYTE;
+const BITS_PER_BYTE: u32 = osc_protocol::wire::CHAR_BIT_TIMES;
 /// Chain wire time is well under a millisecond at any supported baud.
 const SETTLE_MS: u64 = 3;
 

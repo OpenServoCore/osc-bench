@@ -3,12 +3,16 @@ use bench::osc::{build_profile_config, build_read, build_read_profile};
 use bench::run::Stats;
 use osc_protocol::wire::ResultCode;
 use osc_servo_abi::table::config::addr::common::ID;
+use osc_servo_abi::table::field;
 use osc_servo_abi::table::identity::addr::common::MODEL_NUMBER;
 use osc_servo_abi::table::telemetry::addr::refs::VREF_RAW;
 use osc_servo_abi::table::telemetry::addr::tick::{POS, VBUS_RAW, VMOTOR_A};
 use serial_test::serial;
 
 use crate::support::bench;
+
+const MODEL_NUMBER_LEN: u16 = field::identity::common::MODEL_NUMBER.width();
+const ID_LEN: u16 = field::config::common::ID.width();
 
 /// The turnaround scatter from the raw telemetry block, the
 /// cyclic-telemetry shape: pos+vbus_raw(4) at 2 mod 4, copied as two
@@ -26,11 +30,17 @@ fn profile_read_matches_plain_reads() {
     let mut b = bench();
     let id = b.id();
 
-    b.status_ok(&build_profile_config(id, 0, &[(MODEL_NUMBER, 2), (ID, 1)]));
+    b.status_ok(&build_profile_config(
+        id,
+        0,
+        &[(MODEL_NUMBER, MODEL_NUMBER_LEN as u8), (ID, ID_LEN as u8)],
+    ));
     let gathered = b.status_ok(&build_read_profile(id, 0)).payload;
 
-    let mut want = b.status_ok(&build_read(id, MODEL_NUMBER, 2)).payload;
-    want.extend_from_slice(&b.status_ok(&build_read(id, ID, 1)).payload);
+    let mut want = b
+        .status_ok(&build_read(id, MODEL_NUMBER, MODEL_NUMBER_LEN))
+        .payload;
+    want.extend_from_slice(&b.status_ok(&build_read(id, ID, ID_LEN)).payload);
     assert_eq!(gathered, want, "gathered == concat of plain reads");
 
     // Restore: disable the slot.
