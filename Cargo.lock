@@ -599,7 +599,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 [[package]]
 name = "osc-adapter-link"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-host-ch32?branch=main#1f9a25446e0937f1cf5f94b80cf7d5f89680fc38"
+source = "git+https://github.com/OpenServoCore/osc-host-ch32?branch=main#8935fbbe0a010ff7a61bc54b4140c84689f3d120"
 dependencies = [
  "osc-protocol",
  "tinyslice",
@@ -631,7 +631,7 @@ dependencies = [
 [[package]]
 name = "osc-host"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-host-ch32?branch=main#1f9a25446e0937f1cf5f94b80cf7d5f89680fc38"
+source = "git+https://github.com/OpenServoCore/osc-host-ch32?branch=main#8935fbbe0a010ff7a61bc54b4140c84689f3d120"
 dependencies = [
  "osc-adapter-link",
  "osc-protocol",

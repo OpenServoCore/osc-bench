@@ -178,14 +178,16 @@ pub struct Exchange {
     /// reply trailing the winner's clean frame (protocol sec 8.2): a collision, not a
     /// unique match.
     pub stamps_end: usize,
-    /// The tick of the reply's break fall.
+    /// The tick of the reply's break fall, on the stamps' timeline: from
+    /// the capture's first edge when the stamps come from
+    /// [`crate::edges::stamps_from_capture`].
     pub reply_break_tick: u32,
 }
 
 /// How far past a reply's break fall the masked work ran, in ticks: the
 /// last drain `now` taken inside the masked section, less the break fall.
-/// Zero or more means the work was still running when the reply began.
-/// Returns `None` without a drain.
+/// Both are engine ticks. Zero or more means the work was still running
+/// when the reply began. Returns `None` without a drain.
 pub fn masked_reach(masked_nows: &[u32], reply_break_tick: u32) -> Option<i32> {
     masked_nows
         .last()

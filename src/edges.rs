@@ -18,7 +18,9 @@
 //! garbage characters rather than vanishing -- superimposed-reply energy
 //! stays visible to `parse_exchange` as trailing stamps.
 
-use osc_client::wire::{Level, WireEdge};
+use osc_client::wire::{EdgeDecoder, Level, WireEdge};
+
+use crate::osc::{masked_reach, parse_exchange};
 
 /// One decoded stamp: byte + tick, wire order. Break stamps carry the
 /// captured break-fall tick (BOUNDARY); data stamps carry their own
@@ -42,14 +44,78 @@ impl BStamp {
 /// at 18 MHz), so order by signed offset from the first drained edge and
 /// rebase onto the earliest: a raw u32 sort decodes an exchange straddling
 /// the wrap out of order. Stamp ticks count from the capture's first edge.
-pub fn stamps_from_capture(mut edges: Vec<WireEdge>, bit_ticks: u32) -> Vec<BStamp> {
+pub fn stamps_from_capture(edges: Vec<WireEdge>, bit_ticks: u32) -> Vec<BStamp> {
+    stamps_and_base(edges, bit_ticks).0
+}
+
+/// As [`stamps_from_capture`], and returns the engine tick the stamps
+/// count from as well. A stamp's engine tick is that base plus its own.
+pub fn stamps_and_base(mut edges: Vec<WireEdge>, bit_ticks: u32) -> (Vec<BStamp>, u32) {
     let first = edges.first().map_or(0, |e| e.tick);
     edges.sort_by_key(|e| e.tick.wrapping_sub(first) as i32);
     let base = edges.first().map_or(0, |e| e.tick);
     for e in &mut edges {
         e.tick = e.tick.wrapping_sub(base);
     }
-    stamps_from_edges(&edges, bit_ticks)
+    (stamps_from_edges(&edges, bit_ticks), base)
+}
+
+/// Why an exchange of the receiver turn-on test gave no reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReachError {
+    /// A drain result does not parse.
+    Malformed,
+    /// A capture ring lapped, so edges are missing.
+    Lapped,
+    /// The transfer held no drain.
+    NoDrain,
+    /// The capture holds no echo of the sent frame followed by a reply.
+    NoReply,
+    /// The reach is longer than the exchange took, which cannot happen:
+    /// the reach is computed wrong.
+    Impossible { reach: i32, span: u32 },
+}
+
+/// The reach of one exchange of the receiver turn-on test, in engine
+/// ticks: the `now` of the last drain served inside the transfer, less the
+/// reply's break fall ([`masked_reach`]). Zero or more means the masked
+/// work still ran when the reply began.
+///
+/// `masked` are the results of the drains in the transfer, in request
+/// order, and `after` those of the drains sent behind it until the capture
+/// ran dry, all after one capture reset. `sent` is the frame the transfer
+/// sent. `span` is the exchange's own duration in ticks, from the reset to
+/// the last drain, and a reach longer than it is refused.
+pub fn capture_reach(
+    masked: &[Vec<u8>],
+    after: &[Vec<u8>],
+    sent: &[u8],
+    bit_ticks: u32,
+    span: u32,
+) -> Result<i32, ReachError> {
+    let mut decoder = EdgeDecoder::default();
+    let mut edges = Vec::new();
+    let mut nows = Vec::new();
+    let mut lapped = false;
+    for (n, r) in masked.iter().chain(after).enumerate() {
+        let d = decoder.decode(r).ok_or(ReachError::Malformed)?;
+        if n < masked.len() {
+            nows.push(d.now);
+        }
+        lapped |= d.overflow;
+        edges.extend(d.edges);
+    }
+    if lapped {
+        return Err(ReachError::Lapped);
+    }
+    let (stamps, base) = stamps_and_base(edges, bit_ticks);
+    let ex = parse_exchange(&stamps, sent, bit_ticks).map_err(|_| ReachError::NoReply)?;
+    let reach =
+        masked_reach(&nows, base.wrapping_add(ex.reply_break_tick)).ok_or(ReachError::NoDrain)?;
+    if reach.unsigned_abs() > span {
+        return Err(ReachError::Impossible { reach, span });
+    }
+    Ok(reach)
 }
 
 /// Decode a time-ordered edge capture into wire-order stamps.
@@ -133,7 +199,7 @@ fn next_fall_in(edges: &[WireEdge], lo: i64, hi: i64) -> Option<usize> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::osc::{build_ping, build_read, masked_reach, parse_exchange};
+    use crate::osc::{build_ping, build_read};
     use osc_protocol::crc::checksum as osc_crc;
 
     /// Emit one 8N1 character's real edges (transitions of
@@ -295,6 +361,132 @@ pub(crate) mod tests {
         assert_eq!(masked_reach(&[], r), None);
         // Across the u32 wrap.
         assert_eq!(masked_reach(&[5], u32::MAX - 4), Some(10));
+    }
+
+    /// One EDGE_DRAIN result as the adapter writes it (link sec 9): the
+    /// low 16 bits of each captured edge tick, one list per polarity.
+    fn raw_drain(now: u32, edges: &[WireEdge]) -> Vec<u8> {
+        let ticks = |l: Level| -> Vec<u16> {
+            edges
+                .iter()
+                .filter(|e| e.level == l)
+                .map(|e| e.tick as u16)
+                .collect()
+        };
+        let (falls, rises) = (ticks(Level::Low), ticks(Level::High));
+        let mut r = vec![0];
+        r.extend_from_slice(&now.to_le_bytes());
+        r.extend_from_slice(&[falls.len() as u8, rises.len() as u8]);
+        for t in falls.iter().chain(&rises) {
+            r.extend_from_slice(&t.to_le_bytes());
+        }
+        r
+    }
+
+    /// One exchange of the receiver turn-on test as the adapter records
+    /// it, at 18 ticks per us and 3 Mbit/s, from adapter tick `t0`: a PING
+    /// echo, the reply 78 us after it, the drains in the transfer at
+    /// `masked_at` ticks from `t0`, then one drain after the exchange that
+    /// holds what is left and one that comes back empty. Returns the drain
+    /// results and the reply's break fall.
+    fn turn_on_drains(t0: u32, masked_at: &[i32]) -> (Vec<Vec<u8>>, Vec<Vec<u8>>, u32) {
+        let b = 6;
+        let mut edges = Vec::new();
+        frame_edges(0, b, 3 * b, 10 * b, &build_ping(1), true, &mut edges);
+        let echo_end = 13 * b + 5 * 10 * b;
+        let reply_fall = echo_end + 78 * 18;
+        frame_edges(
+            reply_fall,
+            b,
+            5 * b,
+            10 * b,
+            &ping_status(1),
+            true,
+            &mut edges,
+        );
+        for e in &mut edges {
+            e.tick = t0.wrapping_add(e.tick);
+        }
+        let mut taken = 0;
+        let mut masked = Vec::new();
+        for &at in masked_at {
+            let n = edges[taken..]
+                .iter()
+                .take_while(|e| e.tick.wrapping_sub(t0) as i32 <= at)
+                .count();
+            masked.push(raw_drain(
+                t0.wrapping_add_signed(at),
+                &edges[taken..taken + n],
+            ));
+            taken += n;
+        }
+        let late = t0.wrapping_add(20_000);
+        let after = vec![raw_drain(late, &edges[taken..]), raw_drain(late + 900, &[])];
+        (masked, after, t0.wrapping_add(reply_fall as u32))
+    }
+
+    /// The reach compares the drains' `now` with the reply's break fall on
+    /// one engine timeline. The stamps count from the capture's first edge,
+    /// so taking the break from them alone read the adapter's uptime as the
+    /// reach.
+    #[test]
+    fn capture_reach_takes_the_reply_break_on_the_drains_timeline() {
+        let span = 20_000 * 18;
+        let reply_at: i32 = 13 * 6 + 5 * 10 * 6 + 78 * 18;
+        // Uptimes from 25.4 s, and one exchange across the u32 wrap.
+        for t0 in [
+            25_400_000 * 18,
+            25_400_600 * 18,
+            82_690_000 * 18,
+            u32::MAX - 900,
+        ] {
+            // Past the reply's break, the section outlasts it.
+            let (m, a, _) = turn_on_drains(t0, &[300 * 18]);
+            assert_eq!(
+                capture_reach(&m, &a, &build_ping(1), 6, span),
+                Ok(300 * 18 - reply_at),
+                "t0 {t0}: reached"
+            );
+            // A drain while the frame is still on the wire, behind the PING.
+            let (m, a, _) = turn_on_drains(t0, &[10 * 18]);
+            assert_eq!(
+                capture_reach(&m, &a, &build_ping(1), 6, span),
+                Ok(10 * 18 - reply_at),
+                "t0 {t0}: short"
+            );
+            // A drain ahead of the PING runs before its break.
+            let (m, a, _) = turn_on_drains(t0, &[-40 * 18]);
+            let r = capture_reach(&m, &a, &build_ping(1), 6, span).expect("a reach");
+            assert_eq!(r, -40 * 18 - reply_at, "t0 {t0}: ahead");
+            // The last drain decides.
+            let (m, a, _) = turn_on_drains(t0, &[10 * 18, 200 * 18]);
+            assert_eq!(
+                capture_reach(&m, &a, &build_ping(1), 6, span),
+                Ok(200 * 18 - reply_at),
+                "t0 {t0}: last drain"
+            );
+        }
+    }
+
+    #[test]
+    fn capture_reach_refuses_a_reach_longer_than_the_exchange() {
+        let (m, a, _) = turn_on_drains(25_400_000 * 18, &[300 * 18]);
+        let reach = 300 * 18 - (13 * 6 + 5 * 10 * 6 + 78 * 18);
+        assert_eq!(
+            capture_reach(&m, &a, &build_ping(1), 6, 100),
+            Err(ReachError::Impossible { reach, span: 100 })
+        );
+        let (none, all_after, _) = turn_on_drains(25_400_000 * 18, &[]);
+        assert_eq!(
+            capture_reach(&none, &all_after, &build_ping(1), 6, 1 << 20),
+            Err(ReachError::NoDrain)
+        );
+        let mut lapped = a.clone();
+        lapped[0][0] = 1;
+        assert_eq!(
+            capture_reach(&m, &lapped, &build_ping(1), 6, 1 << 20),
+            Err(ReachError::Lapped)
+        );
     }
 
     #[test]

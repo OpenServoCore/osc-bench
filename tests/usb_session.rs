@@ -45,30 +45,41 @@
 //! BENCH_BAUD=3000000 cargo test --test usb_session masked_work_behind_a_ping \
 //!     -- --ignored --nocapture --test-threads=1
 //! ```
+//!
+//! Three ignored tests check the adapter's device side. A panic forced by
+//! the bench request leaves its cause in the crash record, the configuration
+//! can be taken down and put back, and the descriptors the host read at
+//! enumeration print for a comparison between two images.
+//!
+//! ```text
+//! cargo test --test usb_session -- --ignored --nocapture --test-threads=1 \
+//!     a_panic_leaves set_configuration_0 the_device_enumerates
+//! ```
 
 use std::collections::VecDeque;
 use std::env;
 use std::fmt::Write as _;
+use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
-use bench::edges::stamps_from_capture;
-use bench::osc::{build_ping, masked_reach, parse_exchange};
+use bench::edges::{ReachError, capture_reach};
+use bench::osc::build_ping;
 use futures_lite::future;
 use futures_timer::Delay;
+use nusb::descriptors::language_id::US_ENGLISH;
 use nusb::transfer::{Control, ControlType, Queue, Recipient, RequestBuffer, TransferError};
-use nusb::{Interface, Speed};
+use nusb::{Device, DeviceId, DeviceInfo, Interface, Speed};
 use osc_adapter_link::record::{
-    ERR_BAD_ID, ExchangeResult, FEATURE_INSTRUMENT, GET_INFO, HEADER, INFO_LEN, Info, OSC_EXCHANGE,
-    RAILS, SET_BUS,
+    CAUSE_PANIC, ERR_BAD_ID, ExchangeResult, FEATURE_INSTRUMENT, GET_INFO, HEADER, INFO_LEN, Info,
+    OSC_EXCHANGE, RAILS, RESET_IWDG, RESET_SFT, SET_BUS,
 };
 use osc_adapter_link::request::{Command, Outcome};
 use osc_adapter_link::usb::{PID, USB_REQ_OPEN_SESSION, VID};
 use osc_client::session::{Record, Session};
-use osc_client::wire::EdgeDecoder;
-use osc_client::{Id, Inst, Opcode};
+use osc_client::{BaudRate, Id, Inst, Opcode};
 use osc_host::link::{DRAIN_MAX, MAX_RESPONSE};
 use osc_host::pipe::{IN_QUEUE_LEN, REQUEST_BUFFER_LEN};
 use osc_protocol::build;
@@ -734,6 +745,10 @@ struct Tally {
     unknown: u32,
     /// The least and the most reach in ticks.
     reach: Option<(i32, i32)>,
+    /// The least and the most reach in ticks over the lost exchanges, and
+    /// over the kept ones.
+    lost_reach: Option<(i32, i32)>,
+    kept_reach: Option<(i32, i32)>,
 }
 
 impl Tally {
@@ -892,7 +907,7 @@ enum Verdict {
 #[derive(Clone, Copy, Debug)]
 enum Reach {
     /// The last drain of the transfer ran this many ticks after the reply's
-    /// break fall, negative when it ran before (`masked_reach`).
+    /// break fall, negative when it ran before (`capture_reach`).
     Ticks(i32),
     /// No reach: a capture lapped, a drain went unanswered, or no reply
     /// decoded from the capture.
@@ -901,12 +916,13 @@ enum Reach {
 
 /// What one exchange gave: the verdict, the time to the PING's DONE,
 /// whether its result carries garble, and the reach when the transfer held
-/// a drain.
+/// a drain, with the count of edges its last drain returned.
 struct Seen {
     verdict: Verdict,
     rtt: Option<Duration>,
     garbled: bool,
     reach: Option<Reach>,
+    last_edges: Option<u32>,
 }
 
 /// Sends one request in its own transfer and returns its DONE's result.
@@ -934,33 +950,11 @@ fn drain_request(session: &mut Session, out: &mut Vec<u8>) -> u16 {
     session.encode_edge_drain(out, DRAIN_MAX as u8).seq
 }
 
-/// The reach of one exchange from its drains: `masked` are the results of
-/// the drains in the transfer, in request order, and `after` those of the
-/// drains sent behind it until the capture ran dry. The capture sees the
-/// bus with the adapter's receiver on or off, so the reply's break fall is
-/// in it whether or not the adapter heard the reply.
-fn reach_of(masked: &[Vec<u8>], after: &[Vec<u8>], bit_ticks: u32) -> Reach {
-    let mut decoder = EdgeDecoder::default();
-    let mut edges = Vec::new();
-    let mut nows = Vec::new();
-    let mut lapped = false;
-    for (n, r) in masked.iter().chain(after).enumerate() {
-        let Some(d) = decoder.decode(r) else {
-            return Reach::Unknown;
-        };
-        if n < masked.len() {
-            nows.push(d.now);
-        }
-        lapped |= d.overflow;
-        edges.extend(d.edges);
-    }
-    let stamps = stamps_from_capture(edges, bit_ticks);
-    match parse_exchange(&stamps, &build_ping(bench_id().as_byte()), bit_ticks) {
-        Ok(ex) if !lapped => {
-            masked_reach(&nows, ex.reply_break_tick).map_or(Reach::Unknown, Reach::Ticks)
-        }
-        _ => Reach::Unknown,
-    }
+/// The adapter's tick rate, and its ticks per bit at the bus rate.
+#[derive(Clone, Copy)]
+struct Clock {
+    ticks_per_us: u32,
+    bit_ticks: u32,
 }
 
 /// One transfer of `ahead`, a PING to `BENCH_ID` and `behind`, read until
@@ -974,9 +968,10 @@ fn exchange_beside(
     session: &mut Session,
     reader: &mut Reader,
     v: &Variant,
-    bit_ticks: u32,
+    clock: Clock,
 ) -> Seen {
     let drains = v.drains();
+    let began = Instant::now();
     let reset = !drains
         || immediate_done(i, session, reader, |s, out| s.encode_capture_reset(out).seq).is_some();
     let mut out = Vec::new();
@@ -1035,11 +1030,13 @@ fn exchange_beside(
             rtt: None,
             garbled: false,
             reach: drains.then_some(Reach::Unknown),
+            last_edges: None,
         };
     };
     if !owed.is_empty() {
         reader.drain();
     }
+    let mut last_edges = None;
     let reach = drains.then(|| {
         let mut after = Vec::new();
         while after.len() < 16 {
@@ -1054,10 +1051,25 @@ fn exchange_beside(
         }
         masked.sort_by_key(|&(seq, _)| drain_seqs.iter().position(|&s| s == seq));
         let masked: Vec<Vec<u8>> = masked.into_iter().map(|(_, r)| r).collect();
+        // A drain result opens with `flags(1) now(4) fall_n(1) rise_n(1)`.
+        last_edges = masked
+            .last()
+            .and_then(|r| Some(u32::from(*r.get(5)?) + u32::from(*r.get(6)?)));
         if !reset || masked.len() != drain_seqs.len() {
             return Reach::Unknown;
         }
-        reach_of(&masked, &after, bit_ticks)
+        let span = began.elapsed().as_micros() as u64 * u64::from(clock.ticks_per_us);
+        let span = u32::try_from(span).unwrap_or(u32::MAX);
+        let sent = build_ping(bench_id().as_byte());
+        match capture_reach(&masked, &after, &sent, clock.bit_ticks, span) {
+            Ok(t) => Reach::Ticks(t),
+            Err(ReachError::Impossible { reach, span }) => panic!(
+                "{}: a reach of {reach} ticks in an exchange of {span} ticks cannot happen, \
+                 so the reach column is computed wrong",
+                v.label
+            ),
+            Err(_) => Reach::Unknown,
+        }
     });
     let garbled = result.is_some_and(|r| r.garble > 0);
     let verdict = match result.map(|r| r.outcome) {
@@ -1071,6 +1083,7 @@ fn exchange_beside(
         rtt: Some(rtt),
         garbled,
         reach,
+        last_edges,
     }
 }
 
@@ -1100,17 +1113,29 @@ impl Tally {
                     self.short += 1;
                     self.lost_short += lost;
                 }
-                self.reach = Some(self.reach.map_or((t, t), |(lo, hi)| (lo.min(t), hi.max(t))));
+                widen(&mut self.reach, t);
+                widen(
+                    if lost > 0 {
+                        &mut self.lost_reach
+                    } else {
+                        &mut self.kept_reach
+                    },
+                    t,
+                );
             }
         }
     }
+}
+
+fn widen(range: &mut Option<(i32, i32)>, t: i32) {
+    *range = Some(range.map_or((t, t), |(lo, hi)| (lo.min(t), hi.max(t))));
 }
 
 fn turn_on_table(bps: u32, ticks_per_us: u32, variants: &[Variant]) -> String {
     let mut t = format!(
         "receiver turn-on at {bps} bit/s, servo {}\n\
          {:<32} {:>9} {:>6} {:>8} {:>6} {:>8} {:>9} {:>10}   \
-         {:>7} {:>12} {:>5} {:>10} {:>7} {:>20}\n",
+         {:>7} {:>12} {:>5} {:>10} {:>7} {:>20} {:>20} {:>20}\n",
         bench_id().as_byte(),
         "variant",
         "exchanges",
@@ -1125,7 +1150,9 @@ fn turn_on_table(bps: u32, ticks_per_us: u32, variants: &[Variant]) -> String {
         "short",
         "lost/short",
         "unknown",
-        "reach us min..max"
+        "reach us min..max",
+        "lost reach us",
+        "kept reach us"
     );
     let us = |ticks: i32| f64::from(ticks) / f64::from(ticks_per_us.max(1));
     for v in variants {
@@ -1144,13 +1171,22 @@ fn turn_on_table(bps: u32, ticks_per_us: u32, variants: &[Variant]) -> String {
             s.rtt_worst.as_micros()
         );
         if v.drains() {
-            let range = s.reach.map_or("-".into(), |(lo, hi)| {
-                format!("{:.1}..{:.1}", us(lo), us(hi))
-            });
+            let range = |r: Option<(i32, i32)>| {
+                r.map_or("-".into(), |(lo, hi)| {
+                    format!("{:.1}..{:.1}", us(lo), us(hi))
+                })
+            };
             let _ = write!(
                 t,
-                "   {:>7} {:>12} {:>5} {:>10} {:>7} {:>20}",
-                s.reached, s.lost_reached, s.short, s.lost_short, s.unknown, range
+                "   {:>7} {:>12} {:>5} {:>10} {:>7} {:>20} {:>20} {:>20}",
+                s.reached,
+                s.lost_reached,
+                s.short,
+                s.lost_short,
+                s.unknown,
+                range(s.reach),
+                range(s.lost_reach),
+                range(s.kept_reach)
             );
         }
         t.push('\n');
@@ -1174,7 +1210,10 @@ fn masked_work_behind_a_ping(gate: bool) -> String {
     let bps = set_bus(&i, &mut session);
     let info = adapter_info(&i, &mut session);
     assert_eq!(info.bps, bps, "INFO reports the rate SET_BUS set");
-    let bit_ticks = (u64::from(info.ticks_per_us) * 1_000_000 / u64::from(bps)) as u32;
+    let clock = Clock {
+        ticks_per_us: info.ticks_per_us,
+        bit_ticks: (u64::from(info.ticks_per_us) * 1_000_000 / u64::from(bps)) as u32,
+    };
     let instrument = info.features & FEATURE_INSTRUMENT != 0;
     if !instrument {
         println!(
@@ -1195,16 +1234,30 @@ fn masked_work_behind_a_ping(gate: bool) -> String {
         );
     }
     let mut reader = Reader::new(&i);
-    let first = exchange_beside(&i, &mut session, &mut reader, &variants[0], bit_ticks);
+    let first = exchange_beside(&i, &mut session, &mut reader, &variants[0], clock);
     assert_eq!(
         first.verdict,
         Verdict::Ok,
         "no servo answers a PING at BENCH_ID {} at {bps} bit/s",
         bench_id().as_byte()
     );
+    // With BENCH_REACH_EACH set, each exchange with a reach prints a line.
+    // A drain copies its edges into the answer after it reads `now`, so the
+    // last drain's edge count sizes the masked work left behind that `now`.
+    let each = env::var_os("BENCH_REACH_EACH").is_some();
     for _ in 0..TURN_ON_ROUNDS {
         for v in &mut variants {
-            let seen = exchange_beside(&i, &mut session, &mut reader, v, bit_ticks);
+            let seen = exchange_beside(&i, &mut session, &mut reader, v, clock);
+            if let (true, Some(Reach::Ticks(t))) = (each, seen.reach) {
+                println!(
+                    "reach {:<32} {:>8.2} us {:?} garbled {} last drain edges {}",
+                    v.label,
+                    f64::from(t) / f64::from(clock.ticks_per_us.max(1)),
+                    seen.verdict,
+                    seen.garbled,
+                    seen.last_edges.unwrap_or(0)
+                );
+            }
             v.tally.add(&seen);
             if seen.verdict != Verdict::Ok {
                 sleep(PACING_CLEAR);
@@ -1247,4 +1300,236 @@ fn masked_work_behind_a_ping_is_counted_per_variant() {
 #[ignore = "needs a servo at BENCH_ID, the adapter at high speed and its `bench` feature"]
 fn masked_work_behind_a_ping_loses_no_reply() {
     masked_work_behind_a_ping(true);
+}
+
+/// The WCH-LinkE image's flash: the APP slot behind WCH's 8 KiB IAP loader,
+/// 120 KiB from 0x2000 (the board's `memory.x`).
+const APP_FLASH: Range<u32> = 0x0000_2000..0x0002_0000;
+/// How long the adapter may take to reset, enumerate again and open a
+/// session.
+const COME_BACK: Duration = Duration::from_secs(3);
+/// The WCH-LinkE image's product string.
+const PRODUCT: &str = "osc-adapter-wchlinke";
+/// The servos' boot after the rails come on, as the hardware suite waits.
+const RAILS_BOOT: Duration = Duration::from_millis(300);
+
+fn adapter_device() -> DeviceInfo {
+    nusb::list_devices()
+        .expect("list USB devices")
+        .find(|d| d.vendor_id() == VID && d.product_id() == PID)
+        .expect("an osc-adapter on USB")
+}
+
+fn bench_rate() -> BaudRate {
+    let bps = env::var("BENCH_BAUD")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1_000_000);
+    BaudRate::from_hz(bps).unwrap_or_else(|| panic!("BENCH_BAUD {bps} is not an osc rate"))
+}
+
+/// Waits until an osc-adapter with a device id other than `old` is on USB,
+/// then until a client opens a session on it. Returns both times from
+/// `from`, and the client.
+fn come_back(
+    old: DeviceId,
+    from: Instant,
+) -> (
+    Duration,
+    Duration,
+    osc_client::blocking::Client<osc_client::nusb::NusbPipe>,
+) {
+    let back = loop {
+        let listed = nusb::list_devices()
+            .expect("list USB devices")
+            .any(|d| d.vendor_id() == VID && d.product_id() == PID && d.id() != old);
+        if listed {
+            break from.elapsed();
+        }
+        assert!(
+            from.elapsed() < COME_BACK,
+            "the adapter was not on USB again within {COME_BACK:?}"
+        );
+        sleep(Duration::from_millis(10));
+    };
+    loop {
+        let client = osc_client::nusb::NusbPipe::open()
+            .map_err(osc_client::Error::from)
+            .and_then(osc_client::blocking::Client::connect);
+        match client {
+            Ok(c) => return (back, from.elapsed(), c),
+            Err(e) => assert!(
+                from.elapsed() < COME_BACK,
+                "no session within {COME_BACK:?} of the panic request: {e}"
+            ),
+        }
+        sleep(Duration::from_millis(10));
+    }
+}
+
+/// The bench request panics the adapter through core's division-by-zero
+/// function, and the panic handler records it and resets. Pass: the adapter
+/// is on USB again and opens a session within 3 s of the request (both
+/// times print). Its INFO then holds `crash_seq` one past the one before,
+/// `cause` `CAUSE_PANIC`, `addr` nonzero inside the image's flash, a reset
+/// cause with the software bit set and the independent watchdog bit clear,
+/// and `resets` one past the one before. RAILS off and RAILS on are
+/// answered, and a PING to `BENCH_ID` at `BENCH_BAUD` completes after the
+/// rails are on. Needs the image with its `bench` feature (the default) and
+/// a servo at `BENCH_ID` powered from the adapter's rails.
+#[serial]
+#[test]
+#[ignore = "needs a servo at BENCH_ID on the adapter's rails and the adapter's `bench` feature"]
+fn a_panic_leaves_its_cause_in_the_crash_record() {
+    let old = adapter_device().id();
+    let pipe = osc_client::nusb::NusbPipe::open().expect("open with OPEN_SESSION");
+    let mut c = osc_client::blocking::Client::connect(pipe).expect("GET_INFO answered");
+    let before = c.info();
+    assert_ne!(
+        before.features & FEATURE_INSTRUMENT,
+        0,
+        "the adapter image lacks its `bench` feature"
+    );
+    let sent = Instant::now();
+    c.panic_adapter().expect("ADAPTER_PANIC sent");
+    drop(c);
+    let (listed, open, mut c) = come_back(old, sent);
+    println!("on USB again after {listed:?}, session open after {open:?}");
+    let (b, a) = (before.diag, c.info().diag);
+    println!("diag before: {b:?}");
+    println!("diag after:  {a:?}");
+    assert_eq!(a.crash_seq, b.crash_seq.wrapping_add(1), "crash_seq");
+    assert_eq!(a.cause, CAUSE_PANIC, "cause {:#010x}", a.cause);
+    assert!(
+        a.addr != 0 && APP_FLASH.contains(&a.addr),
+        "addr {:#010x} outside the image's flash {APP_FLASH:#x?}",
+        a.addr
+    );
+    assert_ne!(
+        a.reset & RESET_SFT,
+        0,
+        "reset {:#04x}: no software reset",
+        a.reset
+    );
+    assert_eq!(
+        a.reset & RESET_IWDG,
+        0,
+        "reset {:#04x}: a watchdog reset",
+        a.reset
+    );
+    assert_eq!(a.resets, b.resets.wrapping_add(1), "resets");
+    c.set_rails(false, false).expect("RAILS off answered");
+    c.set_rails(true, true).expect("RAILS on answered");
+    sleep(RAILS_BOOT);
+    c.host_baud(bench_rate()).expect("SET_BUS");
+    c.ping(bench_id()).expect("a PING after the rails are on");
+}
+
+/// Claims interface 0 of `device`, retrying while the host brings the
+/// interface back after a configuration change.
+fn claim_on(device: &Device) -> Interface {
+    let start = Instant::now();
+    loop {
+        match device.claim_interface(0) {
+            Ok(i) => return i,
+            Err(e) => assert!(
+                start.elapsed() < Duration::from_secs(1),
+                "claim after SET_CONFIGURATION(1): {e}"
+            ),
+        }
+        sleep(Duration::from_millis(10));
+    }
+}
+
+/// SET_CONFIGURATION(0) closes the bulk pair and ends the session, and
+/// SET_CONFIGURATION(1) opens the pair on DATA0. Pass: both requests
+/// complete, then OPEN_SESSION is accepted and one GET_INFO is answered
+/// alone. nusb sends SET_CONFIGURATION only while no interface of the
+/// device is claimed: on macOS it refuses the call itself, and Linux usbfs
+/// answers it with EBUSY. So the test releases the interface of its open
+/// session first. The release sends the adapter nothing, so its session is
+/// still open when SET_CONFIGURATION(0) arrives. nusb cannot set a
+/// configuration on Windows.
+#[cfg(not(windows))]
+#[serial]
+#[test]
+#[ignore = "needs the adapter"]
+fn set_configuration_0_then_1_reopens_the_pipe() {
+    let device = adapter_device().open().expect("open the osc-adapter");
+    {
+        let i = claim_on(&device);
+        open_session(&i).expect("OPEN_SESSION");
+        adapter_info(&i, &mut Session::new());
+    }
+    device.set_configuration(0).expect("SET_CONFIGURATION(0)");
+    device.set_configuration(1).expect("SET_CONFIGURATION(1)");
+    let i = claim_on(&device);
+    open_session(&i).expect("OPEN_SESSION after SET_CONFIGURATION(1)");
+    get_info(&i);
+    let got = records(&i);
+    assert!(only_info(&got), "expected INFO alone, got {got:?}");
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+/// Prints the link speed and the device, configuration and string
+/// descriptors the host holds for the adapter, for the bench to compare
+/// between two images line by line. Pass: the product string is the
+/// image's, the serial is 24 hex digits and the configuration asks for
+/// 500 mA.
+#[serial]
+#[test]
+#[ignore = "needs the adapter"]
+fn the_device_enumerates_with_the_pinned_descriptors() {
+    let info = adapter_device();
+    println!("speed: {:?}", info.speed());
+    println!(
+        "ids: {:04x}:{:04x} bcdDevice {:04x} class {:02x} {:02x} {:02x}",
+        info.vendor_id(),
+        info.product_id(),
+        info.device_version(),
+        info.class(),
+        info.subclass(),
+        info.protocol()
+    );
+    println!("manufacturer: {:?}", info.manufacturer_string());
+    println!("product: {:?}", info.product_string());
+    println!("serial: {:?}", info.serial_number());
+    let device = info.open().expect("open the osc-adapter");
+    let timeout = Duration::from_secs(1);
+    match device.get_descriptor(1, 0, 0, timeout) {
+        Ok(d) => {
+            println!("device descriptor: {}", hex(&d));
+            for (name, at) in [("product", 15), ("serial", 16)] {
+                let s = d
+                    .get(at)
+                    .map(|&idx| device.get_string_descriptor(idx, US_ENGLISH, timeout));
+                println!("string {name}: {s:?}");
+            }
+        }
+        Err(e) => println!("device descriptor: not read ({e})"),
+    }
+    for config in device.configurations() {
+        let descs: Vec<String> = config.descriptors().map(|d| hex(&d)).collect();
+        println!(
+            "configuration {}: {}",
+            config.configuration_value(),
+            descs.join(" ")
+        );
+    }
+    assert_eq!(info.product_string(), Some(PRODUCT), "product string");
+    let serial = info.serial_number().expect("a serial number string");
+    assert!(
+        serial.len() == 24 && serial.bytes().all(|b| b.is_ascii_hexdigit()),
+        "serial {serial:?} is not 24 hex digits"
+    );
+    let config = device
+        .active_configuration()
+        .expect("the adapter is configured");
+    assert_eq!(u32::from(config.max_power()) * 2, 500, "bMaxPower in mA");
 }
