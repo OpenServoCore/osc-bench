@@ -1,19 +1,19 @@
-//! Zero-gap burst survival on silicon, across the baud matrix -- the bench twin
+//! Zero-gap burst survival on silicon, across the baud matrix - the bench twin
 //! of osc-integration's `tests/hot_loop.rs`. The DES sim proves the
 //! LOGICAL zero-gap contract with zero-cost handlers; it cannot model the
 //! ISR-latency window where frame N's end-of-frame work races frame N+1's break.
 //! These tests bombard the real chip at every wire baud and assert the burst is
-//! PERFECTLY clean -- zero stale read-backs (a silently-dropped GWRITE/COMMIT/
+//! PERFECTLY clean - zero stale read-backs (a silently-dropped GWRITE/COMMIT/
 //! WRITE) and zero missed/malformed replies.
 //!
-//! Failures are never budgeted around -- a run that glitches FAILS here, by
+//! Failures are never budgeted around - a run that glitches FAILS here, by
 //! design, and every failing cycle dumps its stamp stream so a red run names
 //! exactly where and how it glitched. (That policy earned its keep: the
 //! long-standing "intermittent low-baud glitch" turned out to be observer-side
 //! u16 wrap aliasing in the edge unwrap, pinned by these dumps and fixed by
-//! the client's anchor chain -- the servo was never dropping frames.)
+//! the client's anchor chain - the servo was never dropping frames.)
 //!
-//! Turnaround is reported for the record but NOT gated here -- the burst reply
+//! Turnaround is reported for the record but NOT gated here - the burst reply
 //! latency folds in GWRITE+COMMIT work plus the ISR tail, a different metric
 //! from the ping reply gap budget the `turnaround` suite owns.
 //!

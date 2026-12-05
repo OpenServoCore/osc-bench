@@ -29,7 +29,7 @@ use super::support::{Bench, SETTLE_MS, bench};
 const GAP_US: u16 = 400;
 const GAPS: u8 = 8;
 /// Announced gap for the lying train: wire runs 400, so every gap reads
-/// +8 us ~ +20.4k ppm of "clock fast" -- far past `STEPS_MAX` at any legal
+/// +8 us ~ +20.4k ppm of "clock fast" - far past `STEPS_MAX` at any legal
 /// step effect, and still inside the per-gap T/16 sanity gate.
 const LIE_GAP_US: u16 = 392;
 /// One window's clamp (drivers `trim::STEPS_MAX`).
