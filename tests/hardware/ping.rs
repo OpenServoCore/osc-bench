@@ -1,4 +1,4 @@
-use bench::osc::build_ping;
+use osc_bench::osc::build_ping;
 use serial_test::serial;
 
 use crate::support::bench;

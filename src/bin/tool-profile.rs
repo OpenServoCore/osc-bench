@@ -3,10 +3,10 @@
 //! compare against the same bytes as a plain contiguous READ.
 
 use anyhow::{Context, Result, bail};
-use bench::cli::{Connect, SETTLE_MS, Target, gate_fail_rate, parse_span, print_conn};
-use bench::osc::{build_profile_config, build_read, build_read_profile};
-use bench::run::{Stats, measure};
 use clap::Parser;
+use osc_bench::cli::{Connect, SETTLE_MS, Target, gate_fail_rate, parse_span, print_conn};
+use osc_bench::osc::{build_profile_config, build_read, build_read_profile};
+use osc_bench::run::{Stats, measure};
 use osc_protocol::wire::ResultCode;
 use osc_servo_abi::table::telemetry::addr::refs::VREF_RAW;
 use osc_servo_abi::table::telemetry::addr::tick::{POS, VBUS_RAW, VMOTOR_A};
@@ -68,7 +68,7 @@ fn main() -> Result<()> {
     .context("profile slot config")?;
 
     let check = move |len: usize| {
-        move |ex: &bench::osc::Exchange| {
+        move |ex: &osc_bench::osc::Exchange| {
             if ex.status.result != Some(ResultCode::Ok) {
                 bail!("status result {:?}", ex.status.result);
             }

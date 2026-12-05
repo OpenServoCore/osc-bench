@@ -1,4 +1,4 @@
-use bench::osc::{build_read, build_write};
+use osc_bench::osc::{build_read, build_write};
 use osc_servo_abi::table::control::addr::lifecycle::GOAL_VELOCITY;
 use serial_test::serial;
 

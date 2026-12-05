@@ -85,24 +85,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bench"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "futures-lite",
- "futures-timer",
- "nusb",
- "osc-adapter-link",
- "osc-client",
- "osc-host",
- "osc-protocol",
- "osc-servo-abi",
- "osc-servo-core",
- "serial_test",
-]
-
-[[package]]
 name = "bitflags"
 version = "2.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -611,8 +593,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "osc-bench"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "futures-lite",
+ "futures-timer",
+ "nusb",
+ "osc-adapter-link",
+ "osc-client",
+ "osc-host",
+ "osc-protocol",
+ "osc-servo-abi",
+ "osc-servo-core",
+ "serial_test",
+]
+
+[[package]]
 name = "osc-board-file"
-version = "0.0.0"
+version = "0.1.0"
+source = "git+https://github.com/OpenServoCore/osc-board-file?branch=main#6a0183784dd5741c9921ce1bff644a97d8cfca35"
 dependencies = [
  "toml",
 ]
@@ -620,6 +621,7 @@ dependencies = [
 [[package]]
 name = "osc-client"
 version = "0.1.0"
+source = "git+https://github.com/OpenServoCore/osc-client?branch=main#55bc4acf3640bc3b42c2b2298a69154b3c41837f"
 dependencies = [
  "futures-lite",
  "futures-timer",
@@ -647,7 +649,8 @@ dependencies = [
 
 [[package]]
 name = "osc-integration"
-version = "0.0.0"
+version = "0.1.0"
+source = "git+https://github.com/OpenServoCore/osc-integration?branch=main#75f66d2be26d26ac0f699adcb2250bbc42b47407"
 dependencies = [
  "control-table",
  "dma-buffers",
@@ -661,13 +664,6 @@ dependencies = [
  "osc-servo-core",
  "osc-servo-drivers",
  "tinyboot-protocol",
-]
-
-[[package]]
-name = "osc-log"
-version = "0.0.0"
-dependencies = [
- "log",
 ]
 
 [[package]]
@@ -691,29 +687,29 @@ dependencies = [
 [[package]]
 name = "osc-servo-core"
 version = "0.2.1"
+source = "git+https://github.com/OpenServoCore/osc-servo-core?branch=main#e3ea2d2081495107136a62226cbf39c177e6166b"
 dependencies = [
  "bbqueue",
  "control-table",
  "critical-section",
  "heapless",
- "osc-log",
+ "log",
  "osc-protocol",
  "osc-servo-abi",
  "portable-atomic",
- "tinyslice",
 ]
 
 [[package]]
 name = "osc-servo-drivers"
-version = "0.0.0"
+version = "0.1.0"
+source = "git+https://github.com/OpenServoCore/osc-servo-drivers?branch=main#f9f8c32a32f0ca9634a21aad84e9c90e8edbad2a"
 dependencies = [
  "control-table",
+ "dma-buffers",
  "heapless",
- "osc-log",
  "osc-protocol",
  "osc-servo-abi",
  "osc-servo-core",
- "tinyslice",
 ]
 
 [[package]]
@@ -1015,11 +1011,6 @@ dependencies = [
  "embedded-io",
  "embedded-io-async",
 ]
-
-[[package]]
-name = "tinyslice"
-version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/tinyslice#039cb82ff9d3f4643894691b9a2214cf4b2049aa"
 
 [[package]]
 name = "toml"

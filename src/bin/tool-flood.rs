@@ -7,10 +7,10 @@
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use bench::cli::{Connect, Target, parse_addr};
-use bench::osc::build_instruction;
-use bench::run::frames_per_burst;
 use clap::Parser;
+use osc_bench::cli::{Connect, Target, parse_addr};
+use osc_bench::osc::build_instruction;
+use osc_bench::run::frames_per_burst;
 use osc_protocol::wire::{Inst, Opcode};
 
 #[derive(Parser, Debug)]

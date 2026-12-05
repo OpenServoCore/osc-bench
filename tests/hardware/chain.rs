@@ -15,8 +15,8 @@
 //! reclaim window -- beyond a USB-paced instrument's timing authority; the DES
 //! chain suite pins that path.
 
-use bench::osc::{build_instruction, gread_uniform_payload};
-use bench::run::Stats;
+use osc_bench::osc::{build_instruction, gread_uniform_payload};
+use osc_bench::run::Stats;
 use osc_protocol::wire::{Opcode, ResultCode};
 use osc_servo_abi::table::config::DEFAULT_RESPONSE_DEADLINE_US;
 use osc_servo_abi::table::identity::addr::common::MODEL_NUMBER;

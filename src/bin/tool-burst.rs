@@ -12,18 +12,20 @@
 //! servo's crc/drop counters say via wlink.
 //!
 //! The cycle scenarios, loop, classification, and turnaround tally live in
-//! [`bench::run`]; the asserting bench test (`tests/hardware/hot_loop.rs`) drives
+//! [`osc_bench::run`]; the asserting bench test (`tests/hardware/hot_loop.rs`) drives
 //! the same [`hot_loop_cycle`]/[`plain_flood_cycle`] builders so the two can't
 //! drift. The extra probe flags below stay tool-only forensics.
 
 use anyhow::Result;
-use bench::cli::{Connect, Target, gate_fail_rate, print_conn};
-use bench::osc::{build_instruction, build_read, gread_uniform_payload, gwrite_uniform_payload};
-use bench::run::{
+use clap::Parser;
+use osc_bench::cli::{Connect, Target, gate_fail_rate, print_conn};
+use osc_bench::osc::{
+    build_instruction, build_read, gread_uniform_payload, gwrite_uniform_payload,
+};
+use osc_bench::run::{
     BurstCycle, CycleObservation, CycleOutcome, Stats, burst_goal_base, burst_measure_observed,
     dump_stamps, goal_rails, hot_loop_cycle, plain_flood_cycle,
 };
-use clap::Parser;
 use osc_protocol::wire::{Inst, Opcode};
 use osc_servo_abi::table::control::addr::lifecycle::GOAL_POSITION;
 

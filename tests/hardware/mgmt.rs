@@ -1,9 +1,9 @@
-use bench::BOOT_BAUD;
-use bench::osc::{
+use osc_bench::BOOT_BAUD;
+use osc_bench::osc::{
     REBOOT_SETTLE_MS, SAVE_SETTLE_MS, build_assign, build_enum, build_factory, build_ping,
     build_read, build_reboot, build_save, build_write,
 };
-use bench::stall::{PLACEMENT_SPAN_TICKS, Spread, StallError, stall_ticks};
+use osc_bench::stall::{PLACEMENT_SPAN_TICKS, Spread, StallError, stall_ticks};
 use osc_protocol::wire::UID_LEN;
 use osc_servo_abi::table::config::addr::common::RESPONSE_DEADLINE_US;
 use osc_servo_abi::table::control::addr::lifecycle::TORQUE_ENABLE;

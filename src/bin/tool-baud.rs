@@ -3,11 +3,11 @@
 //! transport sec 3), then follow it and verify with a ping at the new rate.
 
 use anyhow::{Result, anyhow, bail};
-use bench::baud_index;
-use bench::cli::{Connect, SETTLE_MS, Target};
-use bench::osc::{build_ping, build_write};
-use bench::run::measure;
 use clap::Parser;
+use osc_bench::baud_index;
+use osc_bench::cli::{Connect, SETTLE_MS, Target};
+use osc_bench::osc::{build_ping, build_write};
+use osc_bench::run::measure;
 use osc_protocol::wire::ResultCode;
 use osc_servo_abi::table::addr::config::common::BAUD_RATE_IDX;
 

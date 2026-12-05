@@ -65,8 +65,6 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
-use bench::edges::{ReachError, capture_reach};
-use bench::osc::build_ping;
 use futures_lite::future;
 use futures_timer::Delay;
 use nusb::descriptors::language_id::US_ENGLISH;
@@ -78,6 +76,8 @@ use osc_adapter_link::record::{
 };
 use osc_adapter_link::request::{Command, Outcome};
 use osc_adapter_link::usb::{PID, USB_REQ_OPEN_SESSION, VID};
+use osc_bench::edges::{ReachError, capture_reach};
+use osc_bench::osc::build_ping;
 use osc_client::session::{Record, Session};
 use osc_client::{BaudRate, Id, Inst, Opcode};
 use osc_host::link::{DRAIN_MAX, MAX_RESPONSE};

@@ -9,9 +9,9 @@
 use std::time::Duration;
 
 use anyhow::Result;
-use bench::cli::Connect;
-use bench::edges::BStamp;
 use clap::Parser;
+use osc_bench::cli::Connect;
+use osc_bench::edges::BStamp;
 
 #[derive(Parser, Debug)]
 #[command(about = "Passively capture bus traffic through the adapter and dump it.")]

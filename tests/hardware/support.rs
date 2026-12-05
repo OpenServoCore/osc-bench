@@ -15,16 +15,16 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-pub use bench::cli::SETTLE_MS;
-use bench::clock::{self, Summary};
-use bench::discover::{self, Found};
-use bench::osc::{
+pub use osc_bench::cli::SETTLE_MS;
+use osc_bench::clock::{self, Summary};
+use osc_bench::discover::{self, Found};
+use osc_bench::osc::{
     Exchange, ExchangeError, RESCUE_PULSE_US, StatusFrame, build_read, build_write, parse_exchange,
 };
-use bench::run::{BurstCycle, BurstReport, Report, burst_measure, capture, measure, xfer};
-use bench::stall::TimedCapture;
-use bench::wire::Wire;
-use bench::{BOOT_BAUD, RESCUE_BAUD, SUPPORTED_BAUDS};
+use osc_bench::run::{BurstCycle, BurstReport, Report, burst_measure, capture, measure, xfer};
+use osc_bench::stall::TimedCapture;
+use osc_bench::wire::Wire;
+use osc_bench::{BOOT_BAUD, RESCUE_BAUD, SUPPORTED_BAUDS};
 use osc_client::{DEFAULT_GUARD, StreamReply};
 use osc_protocol::build;
 use osc_protocol::tel::{CHUNKS_MAX, Chunks};
@@ -81,7 +81,7 @@ static BENCH: LazyLock<Mutex<Bench>> = LazyLock::new(|| {
     // on), and a freshly powered fleet needs its boot time.
     wire.client().set_rails(true, true).expect("rails on");
     std::thread::sleep(Duration::from_millis(300));
-    let goal_rails = bench::run::goal_rails(&mut wire, id).expect("goal rails");
+    let goal_rails = osc_bench::run::goal_rails(&mut wire, id).expect("goal rails");
     let [idx] = setup_read(&mut wire, id, BAUD_RATE_IDX);
     let home_baud = *SUPPORTED_BAUDS
         .get(usize::from(idx))
@@ -205,9 +205,9 @@ impl Bench {
         Ok(r?)
     }
 
-    /// [`bench::run::burst_goal_base`] on this servo's rails.
+    /// [`osc_bench::run::burst_goal_base`] on this servo's rails.
     pub fn burst_goal_base(&self, dip: i32) -> i32 {
-        bench::run::burst_goal_base(&self.goal_rails, dip).expect("burst goal base")
+        osc_bench::run::burst_goal_base(&self.goal_rails, dip).expect("burst goal base")
     }
 
     /// Put GOAL_POSITION back after a burst. The boot goal (0) sits outside a
@@ -236,7 +236,7 @@ impl Bench {
     }
 
     /// One exchange with the drain record that places its quiet gap (see
-    /// [`bench::stall`]), ending at the parsed reply or after `window_ms`.
+    /// [`osc_bench::stall`]), ending at the parsed reply or after `window_ms`.
     pub fn timed(&mut self, wire: &[u8], window_ms: u64) -> TimedCapture {
         self.wire
             .send_timed(wire, window_ms)
@@ -423,5 +423,5 @@ fn setup_read<const N: usize>(wire: &mut Wire, id: u8, addr: u16) -> [u8; N] {
 
 /// Index of `baud` in the supported set, for the `baud_rate_idx` register.
 fn baud_index(baud: u32) -> u8 {
-    bench::baud_index(baud).unwrap_or_else(|| panic!("unsupported baud {baud}"))
+    osc_bench::baud_index(baud).unwrap_or_else(|| panic!("unsupported baud {baud}"))
 }

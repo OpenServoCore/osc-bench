@@ -4,10 +4,10 @@
 //! commits + sequences the ack break.
 
 use anyhow::{Result, bail};
-use bench::cli::{Connect, Target, gate_fail_rate, parse_addr, parse_hex, print_conn};
-use bench::osc::build_write;
-use bench::run::{Stats, measure};
 use clap::Parser;
+use osc_bench::cli::{Connect, Target, gate_fail_rate, parse_addr, parse_hex, print_conn};
+use osc_bench::osc::build_write;
+use osc_bench::run::{Stats, measure};
 use osc_protocol::wire::ResultCode;
 
 #[derive(Parser, Debug)]

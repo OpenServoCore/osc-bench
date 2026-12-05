@@ -2,10 +2,10 @@
 //! servo `count` times over the adapter and reports the turnaround distribution.
 
 use anyhow::{Result, bail};
-use bench::cli::{Connect, SETTLE_MS, Target, gate_fail_rate, print_conn};
-use bench::osc::build_ping;
-use bench::run::{Stats, measure};
 use clap::Parser;
+use osc_bench::cli::{Connect, SETTLE_MS, Target, gate_fail_rate, print_conn};
+use osc_bench::osc::build_ping;
+use osc_bench::run::{Stats, measure};
 use osc_protocol::wire::ResultCode;
 
 #[derive(Parser, Debug)]

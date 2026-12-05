@@ -20,7 +20,7 @@
 //! clamped at mid travel, and holds a goal past the clamp so the drive
 //! holds current on a still shaft.
 //! Kernel ticks book by drive arm. A window image (`--features
-//! bench-window`, `scripts/build-image.sh --window`) also prints gamma(k),
+//! bench-window`, osc-dev-v006's `scripts/build-image.sh --window`) also prints gamma(k),
 //! the long ticks by arm and the entry lateness; the standard bench image
 //! skips those lines and says so. A bus body reports its net
 //! time (the kernel vectors inside it subtracted), which the table judges,
@@ -28,7 +28,7 @@
 //! A report-only window is never held to the table.
 //! The tel stepping window's Closed TEL row is held as its TEL ticks' mean
 //! over the stepping window's plain Closed ticks of the same run, the same
-//! steps with no TEL (`bench::probe::tel_row_over`): the window's own plain
+//! steps with no TEL (`osc_bench::probe::tel_row_over`): the window's own plain
 //! ticks are the few between its bursts and on the centring move, on
 //! cheaper motion, and their mean moves from run to run. The report prints
 //! the probe's row and that figure, and says which was held; a run without
@@ -51,11 +51,11 @@ use std::path::PathBuf;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use bench::osc::{
+use osc_bench::osc::{
     REBOOT_SETTLE_MS, build_instruction, build_ping, build_read, build_reboot, build_write,
     gread_uniform_payload,
 };
-use bench::probe::{self, Reader, Snapshot, tel_row_over};
+use osc_bench::probe::{self, Reader, Snapshot, tel_row_over};
 use osc_client::Outcome;
 use osc_protocol::tel::{Chunk, Chunks, StreamFrame};
 use osc_protocol::wire::{Opcode, ResultCode};
@@ -606,7 +606,7 @@ fn window_lines(text: &mut String, w: Option<&WindowProbe>) {
         let _ = writeln!(
             text,
             "  gamma(k), long ticks, entry lateness: skipped (no window record; \
-             build with scripts/build-image.sh --window)"
+             build with osc-dev-v006 scripts/build-image.sh --window)"
         );
         return;
     };

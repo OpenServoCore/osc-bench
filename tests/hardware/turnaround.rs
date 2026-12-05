@@ -1,6 +1,6 @@
-use bench::SUPPORTED_BAUDS;
-use bench::osc::{build_ping, build_read, build_write};
-use bench::run::Stats;
+use osc_bench::SUPPORTED_BAUDS;
+use osc_bench::osc::{build_ping, build_read, build_write};
+use osc_bench::run::Stats;
 use osc_servo_abi::table::control::addr::lifecycle::GOAL_POSITION;
 use osc_servo_abi::table::telemetry::addr::tick::POS;
 use serial_test::serial;

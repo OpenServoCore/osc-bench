@@ -4,12 +4,12 @@
 //! per-slot chain-gap stats. The single-servo complement is `tool-burst`.
 
 use anyhow::{Result, anyhow};
-use bench::cli::{Connect, gate_fail_rate};
-use bench::edges::BStamp;
-use bench::osc::{build_instruction, gread_uniform_payload, gwrite_uniform_payload};
-use bench::run::{BURST_VALUES, Stats, burst_goal_base, goal_rails};
-use bench::wire::Wire;
 use clap::Parser;
+use osc_bench::cli::{Connect, gate_fail_rate};
+use osc_bench::edges::BStamp;
+use osc_bench::osc::{build_instruction, gread_uniform_payload, gwrite_uniform_payload};
+use osc_bench::run::{BURST_VALUES, Stats, burst_goal_base, goal_rails};
+use osc_bench::wire::Wire;
 use osc_protocol::crc::checksum as osc_crc;
 use osc_protocol::frame::Header;
 use osc_protocol::wire::{Inst, Opcode, ResultCode};

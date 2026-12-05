@@ -10,11 +10,11 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use bench::osc::{
+use osc_bench::osc::{
     REBOOT_SETTLE_MS, SAVE_SETTLE_MS, build_assign, build_factory, build_ping, build_reboot,
     build_save, build_write,
 };
-use bench::{BOOT_BAUD, SUPPORTED_BAUDS, baud_index};
+use osc_bench::{BOOT_BAUD, SUPPORTED_BAUDS, baud_index};
 use osc_protocol::wire::{Id, ResultCode};
 use osc_servo_abi::table::config::addr::common::BAUD_RATE_IDX;
 use serial_test::serial;

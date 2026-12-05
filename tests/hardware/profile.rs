@@ -1,6 +1,6 @@
-use bench::SUPPORTED_BAUDS;
-use bench::osc::{build_profile_config, build_read, build_read_profile};
-use bench::run::Stats;
+use osc_bench::SUPPORTED_BAUDS;
+use osc_bench::osc::{build_profile_config, build_read, build_read_profile};
+use osc_bench::run::Stats;
 use osc_protocol::wire::ResultCode;
 use osc_servo_abi::table::config::addr::common::ID;
 use osc_servo_abi::table::field;

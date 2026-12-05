@@ -17,7 +17,7 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use bench::osc::{build_cal, build_instruction, build_read};
+use osc_bench::osc::{build_cal, build_instruction, build_read};
 use osc_protocol::wire::{Inst, Opcode};
 use osc_servo_abi::table::control::addr::lifecycle::GOAL_POSITION;
 use osc_servo_abi::table::telemetry::addr::common::TRIM_STEPS;

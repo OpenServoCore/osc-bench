@@ -3,10 +3,10 @@
 //! the status break).
 
 use anyhow::{Result, bail};
-use bench::cli::{Connect, Target, gate_fail_rate, parse_addr, print_conn};
-use bench::osc::build_read;
-use bench::run::{Stats, measure};
 use clap::Parser;
+use osc_bench::cli::{Connect, Target, gate_fail_rate, parse_addr, print_conn};
+use osc_bench::osc::build_read;
+use osc_bench::run::{Stats, measure};
 use osc_protocol::wire::ResultCode;
 
 #[derive(Parser, Debug)]

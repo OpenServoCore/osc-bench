@@ -1,4 +1,4 @@
-use bench::osc::{build_ping, build_read};
+use osc_bench::osc::{build_ping, build_read};
 use osc_servo_abi::table::identity::addr::common::MODEL_NUMBER;
 use serial_test::serial;
 
