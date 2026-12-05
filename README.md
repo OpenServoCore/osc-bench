@@ -1,22 +1,68 @@
 # osc-bench
 
-The bench tools for OpenServoCore: the hardware-in-the-loop test suites that run against a flashed servo through an osc-adapter, and the `tool-*` instruments that drive the adapter's wire instrument.
+[![CI](https://github.com/OpenServoCore/osc-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/OpenServoCore/osc-bench/actions/workflows/ci.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
+
+osc-bench holds the hardware tests and the wire measurement tools for [OpenServoCore](https://github.com/OpenServoCore) servo firmware. They run through the osc-adapter. The osc-adapter is the USB adapter that drives the servo bus.
+
+A simulation of the servo firmware checks its logic and the order of its frames at every bus rate, but it cannot see interrupt latency, real turnaround times or clock drift. osc-bench runs on a bench rig against a real servo. The adapter captures the time of every edge on the servo bus, its own transmissions included. The tests decode those edges and check what happened on the wire.
+
+## Highlights
+
+- Hardware tests of every bus instruction, discovery, rescue, clock trim and the zero-gap hot loop, at all four bus rates (0.5 to 3 Mbit/s). The hot loop is held writes, COMMIT and a group read, back to back.
+- A budget test that reads the firmware's timing probes through a debug probe and checks each one against the firmware's own budget table.
+- `tool-*` programs that measure turnaround, flood the bus, and record every byte on the wire with its timing.
+- The burst tests fail on a single stale read-back or missed reply, with no retries and no tolerance.
+- osc-bench needs a bench rig. [osc-bus](https://github.com/OpenServoCore/osc-bus) is the tool to operate servos.
 
 ## Getting started
 
-The unit tests need no hardware:
+The unit tests need no hardware. The repository builds with nightly Rust:
 
 ```sh
+cargo +nightly test --lib
+```
+
+The hardware suites need a bench rig:
+
+- An osc-adapter on a USB port: a WCH-LinkE with the [osc-host-ch32](https://github.com/OpenServoCore/osc-host-ch32) firmware in its default build.
+- One servo on the adapter's bus: an [OSC Dev V006](https://github.com/OpenServoCore/osc-dev-v006) board with the servo image flashed as its README describes, at id 1 and 1 Mbit/s (the rate the servo boots at).
+
+```sh
+cargo +nightly test --test hardware -- --test-threads=1      # the servo on the wire
+cargo +nightly test --test usb_session -- --test-threads=1   # the adapter's USB sessions
+cargo +nightly run --release --bin tool-ping -- --id 1 --count 100
+```
+
+## Concepts
+
+**Settings come from the environment.** `BENCH_ID` and `BENCH_BAUD` select another servo id or bus rate for the suites. `BENCH_BURST_CYCLES` changes the number of hot loop cycles per bus rate, for a longer soak. The `tool-*` programs take `--id` and `--baud`, and `--help` lists the rest.
+
+**One adapter, one test at a time.** Every test claims the same adapter, so the tests run one after the other. A suite with no rig attached fails at its first test. The tests that change a persistent register put it back before they end.
+
+**Ignored tests need more of the rig.** The tests marked `#[ignore]` run only with `--ignored`. The `budgets` test needs the bench image of the servo (`scripts/build-image.sh --bench` in osc-dev-v006), `BENCH_ELF` set to its ELF file, and [wlink](https://github.com/ch32-rs/wlink) on the `PATH`. It also needs a second WCH-LinkE as the debug probe on the programming header of the servo board. The `budgets` test drives the motor. Some `usb_session` tests need the adapter at high speed, or its `bench` feature, and a servo at `BENCH_ID`.
+
+**The suites check the wire.** They check the decoded edge capture. They do not read counters inside the chip. Only `budgets` reads the chip, through the debug probe and between its windows.
+
+## Further reading
+
+- [Testing](https://github.com/OpenServoCore/osc-integration/blob/main/docs/testing.md): the three levels of tests (unit, simulation and bench) and the details of each hardware test.
+- [The adapter link specification](https://github.com/OpenServoCore/osc-host-ch32/blob/main/docs/osc-adapter-link.md): the instrument requests behind the edge capture and the raw transmissions.
+- [The osc-native protocol specification](https://github.com/OpenServoCore/osc-protocol/blob/main/docs/specification.md): the frames, the timing rules and the management plane that the tests check.
+- [OSC Dev V006](https://github.com/OpenServoCore/osc-dev-v006): the board, its servo image and the build script for the bench images.
+
+## Contributing
+
+There is no separate contributing guide. CI runs these checks on every pull request, with nightly Rust:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --tests -- -D warnings
 cargo test --lib
 ```
 
-The hardware suites need an osc-adapter and a flashed servo on the bus:
-
-```sh
-cargo test --test hardware -- --test-threads=1
-cargo test --test usb_session -- --test-threads=1
-```
+CI runs only the unit tests. A change to a hardware test or a `tool-*` program is checked only on a bench rig.
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
+osc-bench is licensed under either the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT license](LICENSE-MIT) at your option.
