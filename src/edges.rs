@@ -3,7 +3,7 @@
 //!
 //! The capture contract, measured on the production capture path at all
 //! four bauds (own and servo traffic): every edge is tick-exact, breaks
-//! included -- a break captures as its real fall plus a rise one law span
+//! included - a break captures as its real fall plus a rise one law span
 //! (10 bits) later. The gap between a break's rise and its frame's byte-0
 //! fall is arbitrary idle (measured: 2-3 bits of TX-chain seam on the
 //! adapter's own frames, ~5 bits of enable-when-ready seam on a servo
@@ -15,7 +15,7 @@
 //! Characters sample at `start + bit*(3 + 2k)/2` (the integration
 //! resampler's math) and re-anchor per character on their captured start
 //! falls, so clock skew never accumulates. Unanchorable garble decodes as
-//! garbage characters rather than vanishing -- superimposed-reply energy
+//! garbage characters rather than vanishing - superimposed-reply energy
 //! stays visible to `parse_exchange` as trailing stamps.
 
 use osc_client::wire::{EdgeDecoder, Level, WireEdge};
@@ -24,7 +24,7 @@ use crate::osc::{masked_reach, parse_exchange};
 
 /// One decoded stamp: byte + tick, wire order. Break stamps carry the
 /// captured break-fall tick (BOUNDARY); data stamps carry their own
-/// captured start-fall tick -- every tick is a real capture, no stride
+/// captured start-fall tick - every tick is a real capture, no stride
 /// synthesis anywhere.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct BStamp {
@@ -513,7 +513,7 @@ pub(crate) mod tests {
     fn payload_zero_bytes_are_data_not_breaks() {
         let b = 18;
         // WRITE id 2 addr 0x0100 data AA (protocol sec 3.2 vector): the
-        // 0x00 addr byte is a 9-bit low span -- under the break bar.
+        // 0x00 addr byte is a 9-bit low span - under the break bar.
         let frame = [0x02, 0x06, 0x30, 0x00, 0x01, 0xAA, 0x07, 0x0D];
         let mut edges = Vec::new();
         frame_edges(9000, b, 2 * b, 10 * b, &frame, true, &mut edges);

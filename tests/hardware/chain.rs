@@ -1,18 +1,18 @@
 //! Single-board GREAD chain timing (protocol sec 5). We put
 //! the DUT at a non-zero chain slot by listing a phantom id ahead of it, then
-//! watch how it sequences its reply on real silicon -- the timing the DES sim,
+//! watch how it sequences its reply on real silicon - the timing the DES sim,
 //! with its zero-cost handlers, cannot measure.
 //!
 //! The phantom slot-0 servo does not exist, so this exercises the RECLAIM path:
 //! the DUT waits the full `response_deadline_us` window for the silent
-//! predecessor, then fires its own reply flagged `PredecessorSilent` -- the
+//! predecessor, then fires its own reply flagged `PredecessorSilent` - the
 //! chain tail survives a silent predecessor (protocol sec 5, "Only silence leads to
 //! a reclaim") instead of collapsing. The reply must NOT come before the reclaim
 //! window elapses, or the DUT gave up on its predecessor too early.
 //!
 //! The complementary snoop-ADVANCE path (a live predecessor status the DUT sees
 //! and advances on) needs a break-framed injection landing inside the ~60 us
-//! reclaim window -- beyond a USB-paced instrument's timing authority; the DES
+//! reclaim window - beyond a USB-paced instrument's timing authority; the DES
 //! chain suite pins that path.
 
 use osc_bench::osc::{build_instruction, gread_uniform_payload};

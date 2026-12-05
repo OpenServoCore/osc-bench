@@ -20,7 +20,7 @@ use osc_servo_abi::table::profile::{SPANS_PER_SLOT, SpanWord, slot_addr};
 
 use crate::edges::BStamp;
 
-/// Break byte / CRC prefix -- a `0x00` stamp marks a frame anchor on the wire.
+/// Break byte / CRC prefix - a `0x00` stamp marks a frame anchor on the wire.
 const BREAK: u8 = osc_protocol::wire::ANCHOR_BYTE;
 /// Bit-times per byte on the wire: 1 start + 8 data + 1 stop.
 const BITS_PER_BYTE: u32 = osc_protocol::wire::CHAR_BIT_TIMES;
@@ -95,7 +95,7 @@ pub fn build_assign(uid: &[u8; UID_LEN], new_id: u8) -> Vec<u8> {
 
 /// Broadcast MGMT CAL announce (protocol sec 8.3; mirrors `CalReq`): commits the host to
 /// follow with `gaps + 1` bare breaks spaced exactly `gap_us` apart. Draws no
-/// reply -- an ack's own break would enter the train.
+/// reply - an ack's own break would enter the train.
 pub fn build_cal(gap_us: u16, gaps: u8) -> Vec<u8> {
     let mut payload = vec![MgmtOp::Cal as u8];
     payload.extend_from_slice(&gap_us.to_le_bytes());
@@ -103,7 +103,7 @@ pub fn build_cal(gap_us: u16, gaps: u8) -> Vec<u8> {
     build_instruction(Id::BROADCAST.as_byte(), Opcode::Mgmt, 0, &payload)
 }
 
-/// MGMT SAVE (protocol sec 8.4). The ack arrives only after the erase + program stall --
+/// MGMT SAVE (protocol sec 8.4). The ack arrives only after the erase + program stall -
 /// exchange with a SAVE-specific window, not the standard settle.
 pub fn build_save(id: u8) -> Vec<u8> {
     build_instruction(id, Opcode::Mgmt, 0, &[MgmtOp::Save as u8])
@@ -149,7 +149,7 @@ pub fn gwrite_uniform_payload(addr: u16, entries: &[(u8, &[u8])]) -> Vec<u8> {
     p
 }
 
-/// Uniform GREAD payload: `addr(2) count(2) id-list` -- one span, many servos
+/// Uniform GREAD payload: `addr(2) count(2) id-list` - one span, many servos
 /// (mirrors `osc_protocol::group::GreadUniform`).
 pub fn gread_uniform_payload(addr: u16, count: u16, ids: &[u8]) -> Vec<u8> {
     let mut p = Vec::with_capacity(4 + ids.len());
@@ -174,7 +174,7 @@ pub struct Exchange {
     pub status: StatusFrame,
     pub turnaround_ticks: u32,
     /// Stamp index one past the reply frame. Stamps beyond it are energy the
-    /// parse ignored -- for broadcast ENUM that means a slot-delayed peer's
+    /// parse ignored - for broadcast ENUM that means a slot-delayed peer's
     /// reply trailing the winner's clean frame (protocol sec 8.2): a collision, not a
     /// unique match.
     pub stamps_end: usize,

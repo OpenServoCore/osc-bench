@@ -15,7 +15,7 @@ use serial_test::serial;
 use crate::support::{Bench, bench};
 
 /// ENUM prefix matching, fleet-safe: the DUT's UID comes from the prefix
-/// walk (collision descent -- a root query collides on a fleet BY DESIGN,
+/// walk (collision descent - a root query collides on a fleet BY DESIGN,
 /// protocol sec 8.2, so no test may assert a clean root reply). The UID is the fixed
 /// 16-byte field: the V006's 96-bit ESIG in the low 12 bytes (not the
 /// all-zero pattern a missed ESIG read would seed), zero pad above. An
@@ -39,8 +39,8 @@ fn enum_prefix_selects_exactly_the_dut() {
     b.expect_no_reply(&build_enum(128, &miss));
 }
 
-/// Broadcast ASSIGN moves the servo to a new id -- the ack already leaves from
-/// it (protocol sec 8.2) -- then back. PINGs prove the swap on the wire both ways.
+/// Broadcast ASSIGN moves the servo to a new id - the ack already leaves from
+/// it (protocol sec 8.2) - then back. PINGs prove the swap on the wire both ways.
 /// Fleet-safe: ASSIGN is UID-addressed (one matcher on any bus), and the
 /// away id sits outside every bench and fleet id map.
 #[serial]
@@ -57,7 +57,7 @@ fn assign_moves_the_id_and_acks_from_it() {
     b.status_ok(&build_ping(away));
     b.expect_no_reply(&build_ping(home));
 
-    // Restore before asserting anything else -- a failure here must not leave
+    // Restore before asserting anything else - a failure here must not leave
     // the bench off its configured id.
     let back = b.status_ok(&build_assign(&uid, home));
     assert_eq!(back.id, home);

@@ -11,7 +11,7 @@
 //!
 //! `#[serial]` already serialises access to the one adapter; `--test-threads=1`
 //! is belt-and-suspenders. Config: `BENCH_BAUD` (default boot baud), `BENCH_ID`
-//! (default 1). No gating -- with no bench attached the shared wire panics on
+//! (default 1). No gating - with no bench attached the shared wire panics on
 //! first use, by design.
 
 mod support;

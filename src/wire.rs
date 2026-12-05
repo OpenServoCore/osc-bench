@@ -28,7 +28,7 @@ pub struct Wire {
 /// Capture-drain poll cadence. The client's anchor chain keeps a late
 /// batch's timeline exact, but absolute placement across a quiet stretch
 /// needs some drain (even empty) within a u16 tick wrap (~3.6 ms at
-/// 18 MHz) of it -- the settle window is spent polling, never sleeping
+/// 18 MHz) of it - the settle window is spent polling, never sleeping
 /// through.
 const DRAIN_POLL: Duration = Duration::from_millis(1);
 
@@ -78,7 +78,7 @@ impl Wire {
         (self.ticks_per_us as u64 * 1_000_000 / self.baud as u64) as u32
     }
 
-    /// Host UART rate, raw bps -- off-catalog divisors allowed (the
+    /// Host UART rate, raw bps - off-catalog divisors allowed (the
     /// trim suite's host-detune probe rides this). Clears capture state:
     /// stamps decoded across a rate change would lie.
     pub fn set_baud(&mut self, bps: u32) -> Result<()> {
@@ -118,7 +118,7 @@ impl Wire {
     }
 
     /// `announce` frame + `breaks` bare law breaks `gap_us` apart on the
-    /// adapter's crystal grid -- the gap deliberately decoupled from the
+    /// adapter's crystal grid - the gap deliberately decoupled from the
     /// announce payload (protocol sec 8.3 trains through the engine always
     /// pace what they announce; the lying train is the trim suite's
     /// injector).
@@ -221,7 +221,7 @@ impl Wire {
 
 /// Host-stall injector: `BENCH_STALL_EVERY=N` + `BENCH_STALL_MS=M` sleeps
 /// M ms before every Nth drain. Multi-ms scheduler stalls in the drain
-/// path are what age captures past the u16 tick wrap -- injecting them on
+/// path are what age captures past the u16 tick wrap - injecting them on
 /// demand turns a once-per-thousand-cycles OS event into a deterministic
 /// reproducer for the unwrap's stall immunity.
 struct StallInjector {

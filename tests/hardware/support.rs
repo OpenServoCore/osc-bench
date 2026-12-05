@@ -96,7 +96,7 @@ static BENCH: LazyLock<Mutex<Bench>> = LazyLock::new(|| {
     })
 });
 
-/// The shared bench. Recovers from mutex poison -- a panicked test leaves
+/// The shared bench. Recovers from mutex poison - a panicked test leaves
 /// the adapter reusable (each exchange resets capture first), so one
 /// failure does not cascade into every later test.
 pub fn bench() -> MutexGuard<'static, Bench> {
@@ -256,7 +256,7 @@ impl Bench {
         self.follow_baud(RESCUE_BAUD);
     }
 
-    /// Move the host UART to `baud` WITHOUT telling the servo -- the
+    /// Move the host UART to `baud` WITHOUT telling the servo - the
     /// harness side of losing (or finding) a servo whose rate the host
     /// doesn't know. Off-catalog rates allowed (the detune probe).
     pub fn follow_baud(&mut self, baud: u32) {
@@ -264,13 +264,13 @@ impl Bench {
     }
 
     /// protocol sec 8.2 prefix-tree walk at the current baud.
-    /// The DUT's UID via the prefix walk -- fleet-safe at any baud: the
+    /// The DUT's UID via the prefix walk - fleet-safe at any baud: the
     /// walk descends collisions (discover's algorithm), so it finds the DUT
     /// whether the bus holds one servo or a chain.
     pub fn dut_uid(&mut self) -> [u8; 16] {
         let id = self.id();
         // A walk can only undercount (a parked fleet reads as silence) and
-        // occasionally loses whole subtrees to a mid-walk mute -- retry
+        // occasionally loses whole subtrees to a mid-walk mute - retry
         // until the DUT shows (the client walk's roster-stability cousin).
         for _ in 0..4 {
             if let Some(f) = self.walk().into_iter().find(|f| f.id == id) {
@@ -286,7 +286,7 @@ impl Bench {
 
     /// protocol sec 8.3 CAL train: broadcast `announce`, then `breaks` bare breaks
     /// `gap_us` apart, crystal-paced by the adapter. The announce and the
-    /// wire gap are separate on purpose -- a mismatch is the trim test's
+    /// wire gap are separate on purpose - a mismatch is the trim test's
     /// clock-offset injector.
     pub fn cal_train(&mut self, announce: &[u8], gap_us: u32, breaks: u32) {
         self.wire
@@ -311,7 +311,7 @@ impl Bench {
         self.wire.burst(frames).expect("burst frames");
     }
 
-    /// Drop pending capture -- keeps a long food loop inside the ring
+    /// Drop pending capture - keeps a long food loop inside the ring
     /// contract without parsing anything.
     pub fn drain_stamps(&mut self) {
         self.wire.reset().expect("reset capture");
@@ -322,7 +322,7 @@ impl Bench {
         self.status_ok_within(wire, SETTLE_MS)
     }
 
-    /// As [`Self::status_ok`] with a caller-chosen settle window -- SAVE and
+    /// As [`Self::status_ok`] with a caller-chosen settle window - SAVE and
     /// FACTORY ack only after the flash stall completes (protocol sec 8.4), well past the
     /// standard window.
     pub fn status_ok_within(&mut self, wire: &[u8], settle_ms: u64) -> StatusFrame {
@@ -337,7 +337,7 @@ impl Bench {
     }
 
     /// Assert the instruction reached the wire (its echo is captured) but drew
-    /// no status reply -- the NOREPLY / broadcast / COMMIT silence contract (protocol sec 4).
+    /// no status reply - the NOREPLY / broadcast / COMMIT silence contract (protocol sec 4).
     pub fn expect_no_reply(&mut self, wire: &[u8]) {
         let (stamps, bit_ticks) = capture(&mut self.wire, wire, SETTLE_MS).expect("capture");
         match parse_exchange(&stamps, wire, bit_ticks) {

@@ -1,9 +1,9 @@
 //! Passive wire snoop: park the adapter's edge capture on a bus and print
-//! every decoded byte with timing. Debug glass for bus forensics -- shows
+//! every decoded byte with timing. Debug glass for bus forensics - shows
 //! break boundaries, byte hex, and inter-byte gaps so any talker's TX
 //! shape can be read byte-exact. Capture is passive by construction (the
 //! instrument drains edges without driving), but note the adapter IS the
-//! usual host -- as a third-party witness it only observes traffic it
+//! usual host - as a third-party witness it only observes traffic it
 //! didn't originate if some other host drives the bus.
 
 use std::time::Duration;

@@ -174,7 +174,7 @@ pub struct BurstCycle {
 
 /// The production hot loop for one servo: a
 /// broadcast `GWRITE(HOLD)` staging `value` at `addr`, a broadcast `COMMIT`, and
-/// a `GREAD` reading it back -- sent zero-gap. The GREAD reply must already carry
+/// a `GREAD` reading it back - sent zero-gap. The GREAD reply must already carry
 /// `value` (commit-before-read), so a stale read-back means a silently-dropped
 /// GWRITE or COMMIT. Shared with `tool-burst` so the tool and the asserting
 /// bench test drive the identical cycle.
@@ -243,7 +243,7 @@ pub fn plain_flood_cycle(id: u8, addr: u16, writes: u32, value: i32) -> BurstCyc
 pub enum CycleOutcome {
     /// Reply OK and (if checked) the read-back value matched.
     Ok { turnaround_us: f64 },
-    /// Reply OK but the read-back value was stale -- a missed write/commit.
+    /// Reply OK but the read-back value was stale - a missed write/commit.
     Stale { got: Vec<u8>, expected: Vec<u8> },
     /// Reply parsed but carried a non-OK result code.
     ResultErr(Option<ResultCode>),
@@ -287,7 +287,7 @@ impl BurstReport {
 /// Bombard the bus with `count` zero-gap bursts and tally the silicon failure
 /// modes. `build(value)` produces each cycle's frames; see
 /// [`burst_measure_observed`] for the value schedule and observer. Every
-/// failing cycle prints its outcome and stamp stream -- the tally alone
+/// failing cycle prints its outcome and stamp stream - the tally alone
 /// cannot say WHERE a run glitched or what the wire looked like, and a
 /// suite failure without that evidence costs a whole repro session.
 pub fn burst_measure(
@@ -331,7 +331,7 @@ pub fn dump_stamps(c: u32, stamps: &[BStamp], bit_ticks: u32) {
 ///
 /// The value schedule is owned here so the stale-detection invariant holds:
 /// adjacent cycles carry distinct values (`(index % BURST_VALUES) + 1`), and the warmup
-/// uses a sentinel `0` that no cycle emits -- so a stale read-back is never
+/// uses a sentinel `0` that no cycle emits - so a stale read-back is never
 /// masked by an equal-valued neighbour.
 pub fn burst_measure_observed(
     w: &mut Wire,

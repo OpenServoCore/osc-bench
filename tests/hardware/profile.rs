@@ -23,7 +23,7 @@ const SCATTER: [(u16, u8); 4] = [(POS, 4), (VBUS_RAW, 4), (VMOTOR_A, 2), (VREF_R
 const _: () = assert!(POS % 4 == 2 && VBUS_RAW % 4 == 0);
 
 /// A gathered reply is byte-identical to the concatenation of plain READs of
-/// the same spans (odd interior span included -- no parity constraint, protocol sec 4.2).
+/// the same spans (odd interior span included - no parity constraint, protocol sec 4.2).
 #[serial]
 #[test]
 fn profile_read_matches_plain_reads() {

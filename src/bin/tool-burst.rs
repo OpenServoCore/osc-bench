@@ -1,6 +1,6 @@
 //! Zero-gap bombardment on silicon: the production hot loop
-//! `[GWRITE(HOLD), COMMIT, GREAD]` -- or a plain
-//! `[WRITE(NOREPLY) x N, READ]` -- sent as ONE wire burst per cycle
+//! `[GWRITE(HOLD), COMMIT, GREAD]` - or a plain
+//! `[WRITE(NOREPLY) x N, READ]` - sent as ONE wire burst per cycle
 //! (instrument burst: break + frame back-to-back, sub-char spacing).
 //!
 //! This is the silicon complement to osc-integration's `tests/hot_loop.rs`:
@@ -8,7 +8,7 @@
 //! tool exposes the ISR-latency window the sim cannot model (frame N's
 //! end-deadline work vs frame N+1's break FE, same PFIC priority). A frame
 //! silently missed by the framer shows up here as a STALE read-back value
-//! (missed write/commit) or a missing reply (missed read) -- plus whatever the
+//! (missed write/commit) or a missing reply (missed read) - plus whatever the
 //! servo's crc/drop counters say via wlink.
 //!
 //! The cycle scenarios, loop, classification, and turnaround tally live in
@@ -73,7 +73,7 @@ struct Args {
     #[arg(long, default_value_t = false)]
     commit_read: bool,
     /// Exit immediately on the first failing cycle (freeze chip-side
-    /// forensics -- e.g. a debug_stamp ring -- as close to the failure as
+    /// forensics - e.g. a debug_stamp ring - as close to the failure as
     /// possible for a wlink dump).
     #[arg(long, default_value_t = false)]
     stop_on_fail: bool,
