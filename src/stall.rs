@@ -197,11 +197,12 @@ mod tests {
                 rec::CAPTURE_RESET => {
                     self.falls_at = self.captured(Level::Low).len();
                     self.rises_at = self.captured(Level::High).len();
-                    rec::done(&mut buf, seq, kind, |_| 0)
+                    rec::done(&mut buf, seq, kind, |_| Ok(0))
                 }
                 _ => panic!("the test adapter serves no kind {kind:#04x}"),
             };
-            self.out.push_back(rec.to_vec());
+            self.out
+                .push_back(rec.expect("a record fits MAX_RESPONSE").to_vec());
         }
     }
 

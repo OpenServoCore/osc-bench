@@ -191,17 +191,17 @@ checksum = "4bd422bfb4f24a97243f60b6a4443e63d810c925d8da4bb2d8fde26a7c1d57ec"
 [[package]]
 name = "control-table"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/control-table?branch=main#5d55a8c0b38e0536f2a74ec48148706a1888aaf5"
+source = "git+https://github.com/OpenServoCore/control-table?branch=main#a2bf1a0c2f48681b6aef652d41b052a3628b4435"
 dependencies = [
  "bitflags",
  "control-table-derive",
- "tinyslice",
+ "heapless",
 ]
 
 [[package]]
 name = "control-table-derive"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/control-table?branch=main#5d55a8c0b38e0536f2a74ec48148706a1888aaf5"
+source = "git+https://github.com/OpenServoCore/control-table?branch=main#a2bf1a0c2f48681b6aef652d41b052a3628b4435"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -239,6 +239,11 @@ name = "critical-section"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
+
+[[package]]
+name = "dma-buffers"
+version = "0.1.0"
+source = "git+https://github.com/OpenServoCore/dma-buffers?branch=main#b9f0677fc7a31f66f1179b546a1ea7ec319a5068"
 
 [[package]]
 name = "embedded-io"
@@ -599,10 +604,10 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 [[package]]
 name = "osc-adapter-link"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-host-ch32?branch=main#8935fbbe0a010ff7a61bc54b4140c84689f3d120"
+source = "git+https://github.com/OpenServoCore/osc-host-ch32?branch=main#61b28f941e7f2d55d377fefffb95658233c54dd7"
 dependencies = [
+ "dma-buffers",
  "osc-protocol",
- "tinyslice",
 ]
 
 [[package]]
@@ -631,12 +636,13 @@ dependencies = [
 [[package]]
 name = "osc-host"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-host-ch32?branch=main#8935fbbe0a010ff7a61bc54b4140c84689f3d120"
+source = "git+https://github.com/OpenServoCore/osc-host-ch32?branch=main#61b28f941e7f2d55d377fefffb95658233c54dd7"
 dependencies = [
+ "dma-buffers",
+ "heapless",
  "osc-adapter-link",
  "osc-protocol",
  "osc-servo-abi",
- "tinyslice",
 ]
 
 [[package]]
@@ -644,6 +650,8 @@ name = "osc-integration"
 version = "0.0.0"
 dependencies = [
  "control-table",
+ "dma-buffers",
+ "heapless",
  "log",
  "osc-adapter-link",
  "osc-board-file",
@@ -665,12 +673,15 @@ dependencies = [
 [[package]]
 name = "osc-protocol"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-protocol?branch=main#bda742cd094e12ac844b27b65d5dc7b52202242c"
+source = "git+https://github.com/OpenServoCore/osc-protocol?branch=main#9ec330b10571656895202172ed78c98b6b40a23c"
+dependencies = [
+ "dma-buffers",
+]
 
 [[package]]
 name = "osc-servo-abi"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-servo-abi?branch=main#139be1a88cd3e597ad555eb640081effd03b64ec"
+source = "git+https://github.com/OpenServoCore/osc-servo-abi?branch=main#33290650833fe648932db92dad2b7b9c918d33f2"
 dependencies = [
  "bitflags",
  "control-table",
