@@ -1,4 +1,4 @@
-//! osc-native host library: build instruction wire bytes, and parse a captured
+//! OSC protocol host library: build instruction wire bytes, and parse a captured
 //! stamp stream back into a status frame plus the TURNAROUND metric.
 //!
 //! TURNAROUND is the project's success metric: the time between the END of the
@@ -202,7 +202,7 @@ pub enum ExchangeError {
     NoReply,
     /// The reply break arrived but too few stamps followed to form the frame.
     Truncated,
-    /// The reply header failed osc-native validation (LEN/ID/opcode).
+    /// The reply header failed OSC protocol validation (LEN/ID/opcode).
     BadHeader,
     BadCrc {
         computed: u16,

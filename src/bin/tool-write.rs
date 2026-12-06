@@ -1,4 +1,4 @@
-//! osc-native WRITE: measure TURNAROUND for the mutating path - the write is
+//! OSC protocol WRITE: measure TURNAROUND for the mutating path - the write is
 //! staged through the LOW consumer at the covered checkpoint (decode +
 //! validate overlap the frame's wire tail), and the verdict at the frame end
 //! commits + sequences the ack break.
@@ -11,7 +11,7 @@ use osc_bench::run::{Stats, measure};
 use osc_protocol::wire::ResultCode;
 
 #[derive(Parser, Debug)]
-#[command(about = "WRITE a control-table span over osc-native and report TURNAROUND.")]
+#[command(about = "WRITE a control-table span over the OSC protocol and report TURNAROUND.")]
 struct Args {
     #[command(flatten)]
     conn: Connect,

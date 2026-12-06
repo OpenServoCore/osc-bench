@@ -48,7 +48,7 @@ cargo +nightly run --release --bin tool-ping -- --id 1 --count 100
 
 - [Testing](https://github.com/OpenServoCore/osc-integration/blob/main/docs/testing.md): the three levels of tests (unit, simulation and bench) and the details of each hardware test.
 - [The adapter link specification](https://github.com/OpenServoCore/osc-host-ch32/blob/main/docs/osc-adapter-link.md): the instrument requests behind the edge capture and the raw transmissions.
-- [The osc-native protocol specification](https://github.com/OpenServoCore/osc-protocol/blob/main/docs/specification.md): the frames, the timing rules and the management plane that the tests check.
+- [The OSC protocol specification](https://github.com/OpenServoCore/osc-protocol/blob/main/docs/specification.md): the frames, the timing rules and the management plane that the tests check.
 - [OSC Dev V006](https://github.com/OpenServoCore/osc-dev-v006): the board, its servo image and the build script for the bench images.
 
 ## Contributing

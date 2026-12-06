@@ -1,4 +1,4 @@
-//! osc-native PROFILE read (protocol sec 4.2): configure a profile slot over the wire,
+//! OSC protocol PROFILE read (protocol sec 4.2): configure a profile slot over the wire,
 //! then measure TURNAROUND for the gathered scattered-telemetry reply and
 //! compare against the same bytes as a plain contiguous READ.
 

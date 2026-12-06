@@ -1,4 +1,4 @@
-//! osc-native READ: measure TURNAROUND for large replies - the streaming-TX
+//! OSC protocol READ: measure TURNAROUND for large replies - the streaming-TX
 //! showcase (reply CRC + payload cost currently sits between frame end and
 //! the status break).
 
@@ -10,7 +10,7 @@ use osc_bench::run::{Stats, measure};
 use osc_protocol::wire::ResultCode;
 
 #[derive(Parser, Debug)]
-#[command(about = "READ a control-table span over osc-native and report TURNAROUND.")]
+#[command(about = "READ a control-table span over the OSC protocol and report TURNAROUND.")]
 struct Args {
     #[command(flatten)]
     conn: Connect,
