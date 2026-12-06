@@ -1421,7 +1421,7 @@ fn a_panic_leaves_its_cause_in_the_crash_record() {
     c.set_rails(false, false).expect("RAILS off answered");
     c.set_rails(true, true).expect("RAILS on answered");
     sleep(RAILS_BOOT);
-    c.host_baud(bench_rate()).expect("SET_BUS");
+    c.bus_baud(bench_rate()).expect("SET_BUS");
     c.ping(bench_id()).expect("a PING after the rails are on");
 }
 
