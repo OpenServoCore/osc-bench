@@ -1,5 +1,5 @@
 //! The bench's wire transport: the osc-adapter as instrument. Raw
-//! break-framed TX, arbitrary-rate host UART, break trains, and
+//! break-framed TX, arbitrary-rate bus controller UART, break trains, and
 //! hardware-timestamped edge capture decoded into [`BStamp`]s: the
 //! adapter's instrument kinds (link sec 9) through osc-client's blocking
 //! facade.
@@ -78,7 +78,7 @@ impl Wire {
         (self.ticks_per_us as u64 * 1_000_000 / self.baud as u64) as u32
     }
 
-    /// Host UART rate, raw bps - off-catalog divisors allowed (the
+    /// The bus controller's UART rate, raw bps - off-catalog divisors allowed (the
     /// trim suite's host-detune probe rides this). Clears capture state:
     /// stamps decoded across a rate change would lie.
     pub fn set_baud(&mut self, bps: u32) -> Result<()> {
