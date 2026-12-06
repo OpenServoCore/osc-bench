@@ -225,7 +225,7 @@ checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 [[package]]
 name = "dma-buffers"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/dma-buffers?branch=main#b9f0677fc7a31f66f1179b546a1ea7ec319a5068"
+source = "git+https://github.com/OpenServoCore/dma-buffers?branch=main#756deeaf8591fe1e580f4adad9e587390e12240e"
 
 [[package]]
 name = "embedded-io"
@@ -669,7 +669,7 @@ dependencies = [
 [[package]]
 name = "osc-protocol"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-protocol?branch=main#9ec330b10571656895202172ed78c98b6b40a23c"
+source = "git+https://github.com/OpenServoCore/osc-protocol?branch=main#06825d4590950c30436f4cac61b8668cd449983e"
 dependencies = [
  "dma-buffers",
 ]
