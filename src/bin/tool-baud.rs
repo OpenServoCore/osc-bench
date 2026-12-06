@@ -1,4 +1,4 @@
-//! osc-native baud switch: WRITE the servo's baud register, take the ack at
+//! OSC protocol baud switch: WRITE the servo's baud register, take the ack at
 //! the OLD baud (the servo applies the change only after the ack drains,
 //! transport sec 3), then follow it and verify with a ping at the new rate.
 

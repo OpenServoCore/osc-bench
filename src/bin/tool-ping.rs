@@ -1,4 +1,4 @@
-//! osc-native ping: measure TURNAROUND - the project's success metric. Pings a
+//! OSC protocol ping: measure TURNAROUND - the project's success metric. Pings a
 //! servo `count` times over the adapter and reports the turnaround distribution.
 
 use anyhow::{Result, bail};
@@ -9,7 +9,7 @@ use osc_bench::run::{Stats, measure};
 use osc_protocol::wire::ResultCode;
 
 #[derive(Parser, Debug)]
-#[command(about = "Ping a servo over osc-native and report TURNAROUND.")]
+#[command(about = "Ping a servo over the OSC protocol and report TURNAROUND.")]
 struct Args {
     #[command(flatten)]
     conn: Connect,
