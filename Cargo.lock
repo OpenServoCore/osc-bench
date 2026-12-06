@@ -587,11 +587,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
-name = "osc-adapter-link"
+name = "osc-adapter-core"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-host-ch32?branch=main#6afc7839148bd82e2abbe396a89673fa7cf7b2b6"
+source = "git+https://github.com/OpenServoCore/osc-adapter-core?branch=main#dac8e7513a19d5246f2d91932a39ed8a74b6fe5f"
 dependencies = [
  "dma-buffers",
+ "heapless",
+ "osc-adapter-link",
+ "osc-bus-controller",
+ "osc-protocol",
+ "osc-servo-abi",
+]
+
+[[package]]
+name = "osc-adapter-link"
+version = "0.1.0"
+source = "git+https://github.com/OpenServoCore/osc-adapter-link?branch=main#b3ed9103e2cc913ce5f9f981302122372d8ab326"
+dependencies = [
+ "dma-buffers",
+ "osc-bus-controller",
  "osc-protocol",
 ]
 
@@ -604,9 +618,9 @@ dependencies = [
  "futures-lite",
  "futures-timer",
  "nusb",
+ "osc-adapter-core",
  "osc-adapter-link",
  "osc-client",
- "osc-host",
  "osc-protocol",
  "osc-servo-abi",
  "osc-servo-core",
@@ -622,9 +636,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "osc-bus-controller"
+version = "0.1.0"
+source = "git+https://github.com/OpenServoCore/osc-bus-controller?branch=main#7e9bbb95e403205accb0bd8b07ead46f1f0d222f"
+dependencies = [
+ "dma-buffers",
+ "heapless",
+ "osc-protocol",
+ "osc-servo-abi",
+]
+
+[[package]]
 name = "osc-client"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-client?branch=main#25ab6468326c8c85ff39567f02a9d149f4c01370"
+source = "git+https://github.com/OpenServoCore/osc-client?branch=main#ff89809141fc9b5164f5938266c650b936fedbc1"
 dependencies = [
  "futures-lite",
  "futures-timer",
@@ -639,29 +664,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "osc-host"
-version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-host-ch32?branch=main#6afc7839148bd82e2abbe396a89673fa7cf7b2b6"
-dependencies = [
- "dma-buffers",
- "heapless",
- "osc-adapter-link",
- "osc-protocol",
- "osc-servo-abi",
-]
-
-[[package]]
 name = "osc-integration"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-integration?branch=main#3f43b645e165055e044023b25f3cc4046ea502ea"
+source = "git+https://github.com/OpenServoCore/osc-integration?branch=main#c9c9c5fa21544debf1a67a4150dbc4c44faa38a9"
 dependencies = [
  "control-table",
  "dma-buffers",
  "heapless",
  "log",
+ "osc-adapter-core",
  "osc-adapter-link",
  "osc-board-spec",
- "osc-host",
+ "osc-bus-controller",
  "osc-protocol",
  "osc-servo-abi",
  "osc-servo-core",
@@ -681,7 +695,7 @@ dependencies = [
 [[package]]
 name = "osc-servo-abi"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-servo-abi?branch=main#57ea0066394744dee9498ff772cbbef1f52c8962"
+source = "git+https://github.com/OpenServoCore/osc-servo-abi?branch=main#f5942386c60276a30bd0b16a61ad2ccafa23d33d"
 dependencies = [
  "bitflags",
  "control-table",
@@ -691,7 +705,7 @@ dependencies = [
 [[package]]
 name = "osc-servo-core"
 version = "0.2.1"
-source = "git+https://github.com/OpenServoCore/osc-servo-core?branch=main#4f384f5fc3cd2373f19141849c837fe7f64e8f65"
+source = "git+https://github.com/OpenServoCore/osc-servo-core?branch=main#bb5d6ddfc47e4c3a748e5d5a2c2ffbc2d8bf18f8"
 dependencies = [
  "bbqueue",
  "control-table",
@@ -706,7 +720,7 @@ dependencies = [
 [[package]]
 name = "osc-servo-drivers"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-servo-drivers?branch=main#a31e4dcc05eabd1d2d4ee690582334515292ba6e"
+source = "git+https://github.com/OpenServoCore/osc-servo-drivers?branch=main#73626c2255ddb355fbcf306cca0319cb6f8b4d45"
 dependencies = [
  "control-table",
  "dma-buffers",

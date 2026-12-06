@@ -70,6 +70,8 @@ use futures_timer::Delay;
 use nusb::descriptors::language_id::US_ENGLISH;
 use nusb::transfer::{Control, ControlType, Queue, Recipient, RequestBuffer, TransferError};
 use nusb::{Device, DeviceId, DeviceInfo, Interface, Speed};
+use osc_adapter_core::link::{DRAIN_MAX, MAX_RESPONSE};
+use osc_adapter_core::pipe::{IN_QUEUE_LEN, REQUEST_BUFFER_LEN};
 use osc_adapter_link::record::{
     CAUSE_PANIC, ERR_BAD_ID, ExchangeResult, FEATURE_INSTRUMENT, GET_INFO, HEADER, INFO_LEN, Info,
     OSC_EXCHANGE, RAILS, RESET_IWDG, RESET_SFT, SET_BUS,
@@ -80,8 +82,6 @@ use osc_bench::edges::{ReachError, capture_reach};
 use osc_bench::osc::build_ping;
 use osc_client::session::{Record, Session};
 use osc_client::{BaudRate, Id, Inst, Opcode};
-use osc_host::link::{DRAIN_MAX, MAX_RESPONSE};
-use osc_host::pipe::{IN_QUEUE_LEN, REQUEST_BUFFER_LEN};
 use osc_protocol::build;
 use osc_protocol::tel::{CHUNKS_MAX, Chunk, Chunks};
 use osc_servo_abi::table::control::addr::tel::TEL_CHUNK0_ADDR;
@@ -422,7 +422,7 @@ fn set_bus(i: &Interface, session: &mut Session) -> u32 {
         .and_then(|s| s.parse().ok())
         .unwrap_or(1_000_000);
     let mut out = Vec::new();
-    session.encode_submit(&mut out, &Command::HostBaud { bps });
+    session.encode_submit(&mut out, &Command::BusBaud { bps });
     send(i, out);
     let got = records(i);
     assert!(
