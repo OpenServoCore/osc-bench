@@ -781,7 +781,9 @@ fn tel_burst(b: &mut Bench, failed: &mut Vec<String>, name: &str) {
             let rows: usize = r
                 .frames
                 .iter()
-                .filter_map(|f| StreamFrame::parse(&f.payload, SIX_FIELDS.row_bytes()).ok())
+                .filter_map(|f| {
+                    StreamFrame::parse(f.payload.as_slice().into(), SIX_FIELDS.row_bytes()).ok()
+                })
                 .map(|f| f.len())
                 .sum();
             if ack != Some(ResultCode::Ok)
