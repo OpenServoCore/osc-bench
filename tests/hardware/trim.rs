@@ -139,7 +139,7 @@ fn lying_train_trims_and_truth_pulls_back() {
 
 /// The rate the detune step is defined against.
 const NOMINAL_BAUD: u32 = 1_000_000;
-/// Host detune: one BRR step off 1M on the host UART (144 MHz / 145 ~
+/// Host detune: one BRR step off 1M on the bus controller's UART (144 MHz / 145 ~
 /// 993.1 kbaud, -6.9k ppm), inside framing margin (+/-3.4%, F10) and
 /// nearly three nominal trim steps.
 const DETUNE_BAUD: u32 = 993_103;

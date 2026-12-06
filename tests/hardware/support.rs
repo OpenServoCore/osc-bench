@@ -256,11 +256,11 @@ impl Bench {
         self.follow_baud(RESCUE_BAUD);
     }
 
-    /// Move the host UART to `baud` WITHOUT telling the servo - the
+    /// Move the bus controller's UART to `baud` WITHOUT telling the servo - the
     /// harness side of losing (or finding) a servo whose rate the host
     /// doesn't know. Off-catalog rates allowed (the detune probe).
     pub fn follow_baud(&mut self, baud: u32) {
-        self.wire.set_baud(baud).expect("set host baud");
+        self.wire.set_baud(baud).expect("set bus baud");
     }
 
     /// protocol sec 8.2 prefix-tree walk at the current baud.
@@ -380,7 +380,7 @@ impl Bench {
             "baud write to {baud} nacked: {:?}",
             ex.status
         );
-        self.wire.set_baud(baud).expect("follow host baud");
+        self.wire.set_baud(baud).expect("follow bus baud");
     }
 
     /// [`burst`](Self::burst) at `baud`, restoring the home baud afterwards so

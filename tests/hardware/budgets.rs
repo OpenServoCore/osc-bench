@@ -20,7 +20,7 @@
 //! clamped at mid travel, and holds a goal past the clamp so the drive
 //! holds current on a still shaft.
 //! Kernel ticks book by drive arm. A window image (`--features
-//! bench-window`, osc-dev-v006's `scripts/build-image.sh --window`) also prints gamma(k),
+//! bench-window`, osc-servo-firmware's `cargo xtask build <board> <rev> --window`) also prints gamma(k),
 //! the long ticks by arm and the entry lateness; the standard bench image
 //! skips those lines and says so. A bus body reports its net
 //! time (the kernel vectors inside it subtracted), which the table judges,
@@ -606,7 +606,7 @@ fn window_lines(text: &mut String, w: Option<&WindowProbe>) {
         let _ = writeln!(
             text,
             "  gamma(k), long ticks, entry lateness: skipped (no window record; \
-             build with osc-dev-v006 scripts/build-image.sh --window)"
+             build with cargo xtask build <board> <rev> --window in osc-servo-firmware)"
         );
         return;
     };
