@@ -25,7 +25,7 @@ cargo +nightly test --lib
 
 The hardware suites need a bench rig:
 
-- An osc-adapter on a USB port: a WCH-LinkE with the [osc-host-ch32](https://github.com/OpenServoCore/osc-host-ch32) firmware in its default build.
+- An osc-adapter on a USB port: a WCH-LinkE with the [osc-adapter-ch32](https://github.com/OpenServoCore/osc-adapter-ch32) firmware in its default build.
 - One servo on the adapter's bus: an [OSC Dev V006](https://github.com/OpenServoCore/osc-dev-v006) board with the servo image flashed as its README describes, at id 1 and 1 Mbit/s (the rate the servo boots at).
 
 ```sh
@@ -47,7 +47,7 @@ cargo +nightly run --release --bin tool-ping -- --id 1 --count 100
 ## Further reading
 
 - [Testing](https://github.com/OpenServoCore/osc-integration/blob/main/docs/testing.md): the three levels of tests (unit, simulation and bench) and the details of each hardware test.
-- [The adapter link specification](https://github.com/OpenServoCore/osc-host-ch32/blob/main/docs/osc-adapter-link.md): the instrument requests behind the edge capture and the raw transmissions.
+- [The adapter link specification](https://github.com/OpenServoCore/osc-adapter-link/blob/main/docs/osc-adapter-link.md): the instrument requests behind the edge capture and the raw transmissions.
 - [The OSC protocol specification](https://github.com/OpenServoCore/osc-protocol/blob/main/docs/specification.md): the frames, the timing rules and the management plane that the tests check.
 - [OSC Dev V006](https://github.com/OpenServoCore/osc-dev-v006): the board, its servo image and the build script for the bench images.
 

@@ -119,11 +119,11 @@ impl Spread {
 mod tests {
     use std::collections::VecDeque;
 
+    use osc_adapter_core::link::{DRAIN_MAX, MAX_RESPONSE};
     use osc_adapter_link::record as rec;
     use osc_client::blocking::Client;
     use osc_client::pipe::{Pipe, PipeError};
     use osc_client::wire::{Level, WireEdge};
-    use osc_host::link::{DRAIN_MAX, MAX_RESPONSE};
     use osc_protocol::buf::FrameBuf;
     use osc_protocol::wire::{Id, Inst};
 
