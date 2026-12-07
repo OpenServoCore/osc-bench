@@ -1464,6 +1464,19 @@ fn claim_on(device: &Device) -> Interface {
     }
 }
 
+/// Sends SET_CONFIGURATION(0), retrying while nusb still counts the
+/// interface as claimed: that was seen to outlast the drop of its handle.
+fn unconfigure(device: &Device) {
+    let start = Instant::now();
+    while let Err(e) = device.set_configuration(0) {
+        assert!(
+            start.elapsed() < Duration::from_secs(1),
+            "SET_CONFIGURATION(0): {e}"
+        );
+        sleep(Duration::from_millis(10));
+    }
+}
+
 /// SET_CONFIGURATION(0) closes the bulk pair and ends the session, and
 /// SET_CONFIGURATION(1) opens the pair on DATA0. Pass: both requests
 /// complete, then OPEN_SESSION is accepted and one GET_INFO is answered
@@ -1484,7 +1497,7 @@ fn set_configuration_0_then_1_reopens_the_pipe() {
         open_session(&i).expect("OPEN_SESSION");
         adapter_info(&i, &mut Session::new());
     }
-    device.set_configuration(0).expect("SET_CONFIGURATION(0)");
+    unconfigure(&device);
     device.set_configuration(1).expect("SET_CONFIGURATION(1)");
     let i = claim_on(&device);
     open_session(&i).expect("OPEN_SESSION after SET_CONFIGURATION(1)");
