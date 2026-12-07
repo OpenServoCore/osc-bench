@@ -558,7 +558,7 @@ impl Fill {
             opt_ticks(rep.per_tick),
             opt_ticks(rep.steps),
             rep.steps_n,
-            osc_servo_abi::tel::STREAM_SAMPLES_MAX
+            osc_servo_abi::tel::ROWS_PER_FRAME
         );
         let _ = writeln!(
             text,
