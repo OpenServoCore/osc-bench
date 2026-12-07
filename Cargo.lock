@@ -326,7 +326,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -672,7 +672,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 [[package]]
 name = "osc-adapter-core"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-adapter-core?branch=main#d5f80261a86b8c790930b1222ef3af060e74d05f"
+source = "git+https://github.com/OpenServoCore/osc-adapter-core?branch=main#232350e06be429245c0516c5240b56180ce6cf78"
 dependencies = [
  "dma-buffers",
  "heapless",
@@ -685,10 +685,7 @@ dependencies = [
 [[package]]
 name = "osc-adapter-protocol"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-adapter-protocol?branch=main#2da9f4c9954605992b3fb5b77fc626d8811e707a"
-dependencies = [
- "dma-buffers",
-]
+source = "git+https://github.com/OpenServoCore/osc-adapter-protocol?branch=main#5bb4ceb50587b9fefc2f53a15ed615c39ce45431"
 
 [[package]]
 name = "osc-bench"
@@ -711,7 +708,7 @@ dependencies = [
 [[package]]
 name = "osc-board-config"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-servo-firmware?branch=main#ebb3fcdedd472b71691641d0225c1211851ba1ad"
+source = "git+https://github.com/OpenServoCore/osc-servo-firmware?branch=main#58ab06997da1f84029006c2cf4f83d6e06a62377"
 
 [[package]]
 name = "osc-board-spec"
@@ -725,10 +722,9 @@ dependencies = [
 [[package]]
 name = "osc-bus-controller"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-bus-controller?branch=main#537ec59c3883914b1d38dc865f8c551edfdb613a"
+source = "git+https://github.com/OpenServoCore/osc-bus-controller?branch=main#e8745b243249871ec20c259ed4f86c8c91e25ab8"
 dependencies = [
  "dma-buffers",
- "heapless",
  "osc-protocol",
  "osc-servo-abi",
 ]
@@ -753,7 +749,7 @@ dependencies = [
 [[package]]
 name = "osc-integration"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-integration?branch=main#5836b42a47f2d70a8e7520e3a859827fd7bb2889"
+source = "git+https://github.com/OpenServoCore/osc-integration?branch=main#a9e27c0344327fdb64412ecfe2b5d3e5ef067566"
 dependencies = [
  "control-table",
  "dma-buffers",
@@ -808,7 +804,7 @@ dependencies = [
 [[package]]
 name = "osc-servo-drivers"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-servo-drivers?branch=main#3b0107f69fd2f58a74e4fde4476fdeee5343e0c1"
+source = "git+https://github.com/OpenServoCore/osc-servo-drivers?branch=main#7150bd563547dd82782aee17ab878880494ad370"
 dependencies = [
  "control-table",
  "dma-buffers",
