@@ -785,7 +785,7 @@ dependencies = [
 [[package]]
 name = "osc-servo-abi"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-servo-abi?branch=main#f5942386c60276a30bd0b16a61ad2ccafa23d33d"
+source = "git+https://github.com/OpenServoCore/osc-servo-abi?branch=main#53b00b633de6b0fb66af0d8afb5bc8f1570ae55f"
 dependencies = [
  "bitflags",
  "control-table",
