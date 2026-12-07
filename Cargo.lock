@@ -672,20 +672,18 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 [[package]]
 name = "osc-adapter-core"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-adapter-core?branch=main#232350e06be429245c0516c5240b56180ce6cf78"
+source = "git+https://github.com/OpenServoCore/osc-adapter-core?branch=main#944b0bf8780bf2bc4177e3db90b4c667b112faf4"
 dependencies = [
  "dma-buffers",
- "heapless",
  "osc-adapter-protocol",
  "osc-bus-controller",
  "osc-protocol",
- "osc-servo-abi",
 ]
 
 [[package]]
 name = "osc-adapter-protocol"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-adapter-protocol?branch=main#5bb4ceb50587b9fefc2f53a15ed615c39ce45431"
+source = "git+https://github.com/OpenServoCore/osc-adapter-protocol?branch=main#0a92096f95b3d59a8720188bebc84e3eb6decb07"
 
 [[package]]
 name = "osc-bench"
@@ -749,7 +747,7 @@ dependencies = [
 [[package]]
 name = "osc-integration"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-integration?branch=main#a9e27c0344327fdb64412ecfe2b5d3e5ef067566"
+source = "git+https://github.com/OpenServoCore/osc-integration?branch=main#7d93563eba0596ab4868286150ce221bf93078b2"
 dependencies = [
  "control-table",
  "dma-buffers",
