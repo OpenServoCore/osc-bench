@@ -326,7 +326,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -732,7 +732,7 @@ dependencies = [
 [[package]]
 name = "osc-client"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-client?branch=main#6a63fe51f28e7e88d9b63773cbe1ce236d57514b"
+source = "git+https://github.com/OpenServoCore/osc-client?branch=main#93f801b3f076469c9391ad8dae8214796fea0aa6"
 dependencies = [
  "futures-lite",
  "futures-timer",
@@ -789,7 +789,7 @@ dependencies = [
 [[package]]
 name = "osc-servo-core"
 version = "0.2.1"
-source = "git+https://github.com/OpenServoCore/osc-servo-core?branch=main#0981d67b21c71185b4ad2767b5a73719dd5ee284"
+source = "git+https://github.com/OpenServoCore/osc-servo-core?branch=main#25c38c600d2175a6dc326cea1952a4e23c30dd23"
 dependencies = [
  "bbqueue",
  "control-table",
