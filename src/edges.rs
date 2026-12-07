@@ -363,7 +363,8 @@ pub(crate) mod tests {
         assert_eq!(masked_reach(&[5], u32::MAX - 4), Some(10));
     }
 
-    /// One EDGE_DRAIN result as the adapter writes it (link sec 9): the
+    /// One EDGE_DRAIN result as the adapter writes it (adapter-protocol
+    /// sec 9.2): the
     /// low 16 bits of each captured edge tick, one list per polarity.
     fn raw_drain(now: u32, edges: &[WireEdge]) -> Vec<u8> {
         let ticks = |l: Level| -> Vec<u16> {

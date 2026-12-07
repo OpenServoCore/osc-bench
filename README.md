@@ -40,14 +40,14 @@ cargo +nightly run --release --bin tool-ping -- --id 1 --count 100
 
 **One adapter, one test at a time.** Every test claims the same adapter, so the tests run one after the other. A suite with no rig attached fails at its first test. The tests that change a persistent register put it back before they end.
 
-**Ignored tests need more of the rig.** The tests marked `#[ignore]` run only with `--ignored`. The `budgets` test needs the bench image of the servo (`scripts/build-image.sh --bench` in [osc-servo-firmware](https://github.com/OpenServoCore/osc-servo-firmware)), `BENCH_ELF` set to its ELF file, and [wlink](https://github.com/ch32-rs/wlink) on the `PATH`. It also needs a second WCH-LinkE as the debug probe on the programming header of the servo board. The `budgets` test drives the motor. Some `usb_session` tests need the adapter at high speed, or its `bench` feature, and a servo at `BENCH_ID`.
+**Ignored tests need more of the rig.** The tests marked `#[ignore]` run only with `--ignored`. The `budgets` test needs the bench image of the servo (`scripts/build-image.sh --bench` in [osc-servo-firmware](https://github.com/OpenServoCore/osc-servo-firmware)), `BENCH_ELF` set to its ELF file, and [wlink](https://github.com/ch32-rs/wlink) on the `PATH`. It also needs a second WCH-LinkE as the debug probe on the programming header of the servo board. The `budgets` test drives the motor. Some `usb_session` tests need the adapter at high speed, or its `instrument` feature, and a servo at `BENCH_ID`.
 
 **The suites check the wire.** They check the decoded edge capture. They do not read counters inside the chip. Only `budgets` reads the chip, through the debug probe and between its windows.
 
 ## Further reading
 
 - [Testing](https://github.com/OpenServoCore/osc-integration/blob/main/docs/testing.md): the three levels of tests (unit, simulation and bench) and the details of each hardware test.
-- [The adapter link specification](https://github.com/OpenServoCore/osc-adapter-link/blob/main/docs/osc-adapter-link.md): the instrument requests behind the edge capture and the raw transmissions.
+- [The OSC adapter protocol specification](https://github.com/OpenServoCore/osc-adapter-protocol/blob/main/docs/specification.md): the instrument requests behind the edge capture and the raw transmissions.
 - [The OSC protocol specification](https://github.com/OpenServoCore/osc-protocol/blob/main/docs/specification.md): the frames, the timing rules and the management plane that the tests check.
 - [OSC Dev V006](https://github.com/OpenServoCore/osc-dev-v006): the board, its servo image and the build script for the bench images.
 

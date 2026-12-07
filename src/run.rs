@@ -8,7 +8,7 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail};
-use osc_adapter_link::record::HEADER;
+use osc_adapter_protocol::envelope::HEADER;
 use osc_protocol::wire::{Inst, Opcode, ResultCode};
 use osc_servo_abi::table::config::field::pos_phys::{POS_MAX_PHYS_COUNTS, POS_MIN_PHYS_COUNTS};
 
@@ -202,8 +202,8 @@ pub fn hot_loop_cycle(id: u8, addr: u16, value: i32) -> BurstCycle {
 
 /// How many copies of a `frame_len`-byte frame one wire burst carries: a
 /// WIRE_BURST takes `len(1) frame` entries up to the adapter's largest
-/// request (INFO `max_request`) less the record header (link sec 9), and an
-/// over-long record desyncs the pipe.
+/// request (INFO `max_request`) less the record header (adapter-protocol
+/// sec 9.1), and an over-long record breaches the session's framing.
 pub fn frames_per_burst(max_request: usize, frame_len: usize) -> usize {
     (max_request.saturating_sub(HEADER) / (frame_len + 1)).max(1)
 }
@@ -438,7 +438,7 @@ mod tests {
     }
 
     #[test]
-    fn flood_bursts_fit_one_link_record() {
+    fn flood_bursts_fit_one_request_record() {
         // The adapter's INFO `max_request`.
         const MAX_REQUEST: usize = 512;
         let stream_max = MAX_REQUEST - HEADER;

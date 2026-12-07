@@ -1,7 +1,7 @@
 //! The bench's wire transport: the osc-adapter as instrument. Raw
 //! break-framed TX, arbitrary-rate bus controller UART, break trains, and
 //! hardware-timestamped edge capture decoded into [`BStamp`]s: the
-//! adapter's instrument kinds (link sec 9) through osc-client's blocking
+//! adapter's instrument requests (adapter-protocol sec 9) through osc-client's blocking
 //! facade.
 //! Engine-shaped traffic (ENUM walks, rails) rides [`Wire::client`].
 
