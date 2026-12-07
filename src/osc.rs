@@ -69,7 +69,8 @@ pub fn build_profile_config(id: u8, slot: u8, spans: &[(u16, u8)]) -> Vec<u8> {
         data.extend_from_slice(&word.to_bits().to_le_bytes());
     }
     data.resize(SPANS_PER_SLOT * 2, 0);
-    build_write(id, slot_addr(slot), &data)
+    let at = slot_addr(slot).expect("slot within the profile region");
+    build_write(id, at, &data)
 }
 
 /// READ + PROFILE: the payload names a slot (protocol sec 4.2).
