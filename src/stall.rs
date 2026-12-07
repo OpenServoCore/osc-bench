@@ -119,8 +119,12 @@ impl Spread {
 mod tests {
     use std::collections::VecDeque;
 
-    use osc_adapter_core::link::{DRAIN_MAX, MAX_RESPONSE};
-    use osc_adapter_link::record as rec;
+    use osc_adapter_core::server::{DRAIN_MAX, MAX_REQUEST, MAX_RESPONSE};
+    use osc_adapter_protocol::code::Features;
+    use osc_adapter_protocol::envelope;
+    use osc_adapter_protocol::request::Request;
+    use osc_adapter_protocol::response;
+    use osc_adapter_protocol::result::{EdgeLists, Info};
     use osc_client::blocking::Client;
     use osc_client::pipe::{Pipe, PipeError};
     use osc_client::wire::{Level, WireEdge};
@@ -140,9 +144,9 @@ mod tests {
     /// The u16 capture wrap.
     const WRAP: u32 = 0x1_0000;
 
-    /// The adapter's link end for edge drains: true 32-bit edge ticks in,
-    /// the u16 low halves and the drain's `now` out, exactly as
-    /// `EDGE_DRAIN` ships them (link sec 9).
+    /// The adapter's end for edge drains: true 32-bit edge ticks in, the
+    /// u16 low halves and the drain's `now` out, exactly as `EDGE_DRAIN`
+    /// ships them (adapter-protocol sec 9.2).
     struct Adapter {
         now: u32,
         edges: Vec<WireEdge>,
@@ -170,46 +174,51 @@ mod tests {
                 .collect()
         }
 
-        fn answer(&mut self, seq: u16, kind: u8, body: &[u8]) {
+        fn answer(&mut self, seq: u16, req: Request<'_>) {
             let mut buf = [0u8; MAX_RESPONSE];
-            let rec = match kind {
-                rec::GET_INFO => rec::done(&mut buf, seq, kind, |r| {
-                    rec::Info {
-                        features: rec::FEATURE_INSTRUMENT,
-                        ticks_per_us: TICKS_PER_US,
-                        ..Default::default()
-                    }
-                    .write(r)
-                }),
-                rec::EDGE_DRAIN => {
-                    let max = (body[0] as usize).min(DRAIN_MAX);
+            let kind = req.kind();
+            let n = match req {
+                Request::GetInfo => {
+                    let mut info = Info::default();
+                    info.features = Features(Features::INSTRUMENT);
+                    info.ticks_per_us = TICKS_PER_US;
+                    info.max_request = MAX_REQUEST as u16;
+                    info.max_response = MAX_RESPONSE as u16;
+                    response::done(&mut buf, seq, kind, &info)
+                }
+                Request::EdgeDrain { max } => {
+                    let max = usize::from(max).min(DRAIN_MAX);
                     let falls = self.captured(Level::Low);
                     let rises = self.captured(Level::High);
                     let f = &falls[self.falls_at..(self.falls_at + max).min(falls.len())];
                     let r = &rises[self.rises_at..(self.rises_at + max).min(rises.len())];
                     self.falls_at += f.len();
                     self.rises_at += r.len();
-                    let now = self.now;
-                    rec::done(&mut buf, seq, kind, |w| {
-                        rec::write_edges(w, false, now, f, r)
-                    })
+                    let mut edges = EdgeLists::default();
+                    edges.now = self.now;
+                    edges.falls = f;
+                    edges.rises = r;
+                    response::done(&mut buf, seq, kind, &edges)
                 }
-                rec::CAPTURE_RESET => {
+                Request::CaptureReset => {
                     self.falls_at = self.captured(Level::Low).len();
                     self.rises_at = self.captured(Level::High).len();
-                    rec::done(&mut buf, seq, kind, |_| Ok(0))
+                    response::done(&mut buf, seq, kind, &())
                 }
                 _ => panic!("the test adapter serves no kind {kind:#04x}"),
             };
-            self.out
-                .push_back(rec.expect("a record fits MAX_RESPONSE").to_vec());
+            let n = n.expect("a record fits MAX_RESPONSE");
+            self.out.push_back(buf[..n].to_vec());
         }
     }
 
     impl Pipe for Adapter {
         async fn send(&mut self, bytes: &[u8]) -> Result<(), PipeError> {
-            let seq = u16::from_le_bytes([bytes[3], bytes[4]]);
-            self.answer(seq, bytes[2], &bytes[rec::HEADER..]);
+            let (rec, _) = envelope::split(bytes, MAX_REQUEST)
+                .expect("a request within MAX_REQUEST")
+                .expect("a whole request");
+            let req = Request::parse(rec.kind, rec.body).expect("a request that parses");
+            self.answer(rec.seq, req);
             Ok(())
         }
 

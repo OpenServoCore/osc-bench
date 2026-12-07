@@ -326,7 +326,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -672,24 +672,22 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 [[package]]
 name = "osc-adapter-core"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-adapter-core?branch=main#2d6ee433aa395da5eca5bd5f28febb0a6599855a"
+source = "git+https://github.com/OpenServoCore/osc-adapter-core?branch=main#d5f80261a86b8c790930b1222ef3af060e74d05f"
 dependencies = [
  "dma-buffers",
  "heapless",
- "osc-adapter-link",
+ "osc-adapter-protocol",
  "osc-bus-controller",
  "osc-protocol",
  "osc-servo-abi",
 ]
 
 [[package]]
-name = "osc-adapter-link"
+name = "osc-adapter-protocol"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-adapter-link?branch=main#4462121d841afa8632f71c38718ad6722b96ba7a"
+source = "git+https://github.com/OpenServoCore/osc-adapter-protocol?branch=main#2da9f4c9954605992b3fb5b77fc626d8811e707a"
 dependencies = [
  "dma-buffers",
- "osc-bus-controller",
- "osc-protocol",
 ]
 
 [[package]]
@@ -702,7 +700,7 @@ dependencies = [
  "futures-timer",
  "nusb",
  "osc-adapter-core",
- "osc-adapter-link",
+ "osc-adapter-protocol",
  "osc-client",
  "osc-protocol",
  "osc-servo-abi",
@@ -738,12 +736,12 @@ dependencies = [
 [[package]]
 name = "osc-client"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-client?branch=main#4b5149a6bf1e7df0b3c20a78da17e839ac5eba75"
+source = "git+https://github.com/OpenServoCore/osc-client?branch=main#6a63fe51f28e7e88d9b63773cbe1ce236d57514b"
 dependencies = [
  "futures-lite",
  "futures-timer",
  "nusb",
- "osc-adapter-link",
+ "osc-adapter-protocol",
  "osc-integration",
  "osc-protocol",
  "osc-servo-abi",
@@ -755,14 +753,14 @@ dependencies = [
 [[package]]
 name = "osc-integration"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-integration?branch=main#90c74de642ddaa7eecd0178e37c81ae7f808c9bf"
+source = "git+https://github.com/OpenServoCore/osc-integration?branch=main#5836b42a47f2d70a8e7520e3a859827fd7bb2889"
 dependencies = [
  "control-table",
  "dma-buffers",
  "heapless",
  "log",
  "osc-adapter-core",
- "osc-adapter-link",
+ "osc-adapter-protocol",
  "osc-board-config",
  "osc-board-spec",
  "osc-bus-controller",

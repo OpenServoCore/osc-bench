@@ -30,7 +30,7 @@
 //! serves that packet. So the immediate requests behind a PING in one packet
 //! are served under the mask while the PING's frame is on the wire. Each
 //! round sends every variant once: the PING alone, the PING followed by k
-//! GET_INFOs, and with the image's `bench` feature the PING followed by k
+//! GET_INFOs, and with the image's `instrument` feature the PING followed by k
 //! GET_INFOs and one EDGE_DRAIN, by n EDGE_DRAINs, or behind one
 //! EDGE_DRAIN. A variant with a drain also gives its reach. The capture is
 //! reset ahead of the transfer and drained dry behind it, and the reach is
@@ -47,7 +47,7 @@
 //! ```
 //!
 //! Three ignored tests check the adapter's device side. A panic forced by
-//! the bench request leaves its cause in the crash record, the configuration
+//! the instrument request leaves its cause in the crash record, the configuration
 //! can be taken down and put back, and the descriptors the host read at
 //! enumeration print for a comparison between two images.
 //!
@@ -70,14 +70,17 @@ use futures_timer::Delay;
 use nusb::descriptors::language_id::US_ENGLISH;
 use nusb::transfer::{Control, ControlType, Queue, Recipient, RequestBuffer, TransferError};
 use nusb::{Device, DeviceId, DeviceInfo, Interface, Speed};
-use osc_adapter_core::link::{DRAIN_MAX, MAX_RESPONSE};
 use osc_adapter_core::pipe::{IN_QUEUE_LEN, REQUEST_BUFFER_LEN};
-use osc_adapter_link::record::{
-    CAUSE_PANIC, ERR_BAD_ID, ExchangeResult, FEATURE_INSTRUMENT, GET_INFO, HEADER, INFO_LEN, Info,
-    OSC_EXCHANGE, RAILS, RESET_IWDG, RESET_SFT, SET_BUS,
+use osc_adapter_core::server::{DRAIN_MAX, MAX_RESPONSE};
+use osc_adapter_protocol::code::{BusMode, ErrorCode, Features, Outcome};
+use osc_adapter_protocol::envelope::HEADER;
+use osc_adapter_protocol::kind::{CAPTURE_RESET, GET_INFO, OSC_EXCHANGE, RAILS, SET_BUS};
+use osc_adapter_protocol::request::Request;
+use osc_adapter_protocol::result::{CAUSE_PANIC, Exchange, Info, RESET_SOFTWARE, RESET_WATCHDOG};
+use osc_adapter_protocol::usb::{
+    EP_IN, EP_OUT, INTERFACE, INTERFACE_CLASS, INTERFACE_PROTOCOL, INTERFACE_SUBCLASS,
+    OPEN_SESSION, PID, VID,
 };
-use osc_adapter_link::request::{Command, Outcome};
-use osc_adapter_link::usb::{PID, USB_REQ_OPEN_SESSION, VID};
 use osc_bench::edges::{ReachError, capture_reach};
 use osc_bench::osc::build_ping;
 use osc_client::session::{Record, Session};
@@ -88,8 +91,6 @@ use osc_servo_abi::table::control::addr::tel::TEL_CHUNK0_ADDR;
 use osc_servo_abi::table::telemetry::addr::tick::{CURRENT_RAW, POS};
 use serial_test::serial;
 
-const EP_OUT: u8 = 0x01;
-const EP_IN: u8 = 0x81;
 /// Longer than any reply the tests provoke takes to start arriving.
 const QUIET: Duration = Duration::from_millis(300);
 
@@ -102,15 +103,43 @@ fn bench_id() -> Id {
     )
 }
 
+/// The adapter by its IDs and the class of its interface: other devices
+/// share the test PID (adapter-protocol sec 11.1). The listing carries the
+/// interfaces on Linux and macOS.
+fn is_adapter(d: &DeviceInfo) -> bool {
+    d.vendor_id() == VID
+        && d.product_id() == PID
+        && d.interfaces().any(|i| {
+            (i.interface_number(), i.class(), i.subclass(), i.protocol())
+                == (
+                    INTERFACE,
+                    INTERFACE_CLASS,
+                    INTERFACE_SUBCLASS,
+                    INTERFACE_PROTOCOL,
+                )
+        })
+}
+
+/// One request, encoded under `session`'s next seq.
+fn encode(session: &mut Session, out: &mut Vec<u8>, req: &Request<'_>) -> u16 {
+    session.encode(out, req).expect("the request encodes").seq
+}
+
+/// A PING to `id`.
+fn ping(id: Id) -> Request<'static> {
+    Request::OscExchange {
+        id: id.as_byte(),
+        inst: Inst::instruction(Opcode::Ping, 0).as_byte(),
+        payload: &[],
+    }
+}
+
 /// Claim the adapter the way WebUSB reopens it: no SET_CONFIGURATION.
 fn claim() -> Interface {
-    nusb::list_devices()
-        .expect("list USB devices")
-        .find(|d| d.vendor_id() == VID && d.product_id() == PID)
-        .expect("an osc-adapter on USB")
+    adapter_device()
         .open()
         .expect("open the osc-adapter")
-        .claim_interface(0)
+        .claim_interface(INTERFACE)
         .expect("claim the osc-adapter")
 }
 
@@ -118,7 +147,7 @@ fn open_session(i: &Interface) -> Result<usize, TransferError> {
     let control = Control {
         control_type: ControlType::Vendor,
         recipient: Recipient::Interface,
-        request: USB_REQ_OPEN_SESSION,
+        request: OPEN_SESSION,
         value: 0,
         index: 0,
     };
@@ -133,7 +162,7 @@ fn send(i: &Interface, bytes: Vec<u8>) {
 
 fn get_info(i: &Interface) {
     let mut out = Vec::new();
-    Session::new().encode_get_info(&mut out);
+    encode(&mut Session::new(), &mut out, &Request::GetInfo);
     send(i, out);
 }
 
@@ -168,15 +197,8 @@ fn abandon_with_replies_queued() {
     open_session(&i).expect("OPEN_SESSION");
     let mut session = Session::new();
     let mut out = Vec::new();
-    session.encode_submit(
-        &mut out,
-        &Command::Exchange {
-            id: bench_id(),
-            inst: Inst::instruction(Opcode::Ping, 0),
-            payload: &[],
-        },
-    );
-    session.encode_get_info(&mut out);
+    encode(&mut session, &mut out, &ping(bench_id()));
+    encode(&mut session, &mut out, &Request::GetInfo);
     send(&i, out);
     sleep(Duration::from_millis(50));
 }
@@ -248,7 +270,7 @@ const PHANTOM_ID: u8 = 249;
 /// byte, so requests straddle packets and the adapter moves request starts,
 /// to the base among them.
 const STALL_REQUEST_LEN: usize = 65;
-/// The high-speed bulk packet size (link sec 8).
+/// The high-speed bulk packet size (adapter-protocol sec 11.2).
 const BULK_MPS_HS: usize = 512;
 /// The bench soaks' TEL burst: `pos` and `current_raw..=current_trough`,
 /// 12 B rows, 4000 of them within 600 ms.
@@ -257,11 +279,7 @@ const TEL_ROWS: u16 = 4000;
 const TEL_WINDOW_US: u32 = 600_000;
 
 fn speed() -> Option<Speed> {
-    nusb::list_devices()
-        .expect("list USB devices")
-        .find(|d| d.vendor_id() == VID && d.product_id() == PID)
-        .expect("an osc-adapter on USB")
-        .speed()
+    adapter_device().speed()
 }
 
 /// `n` requests of [`STALL_REQUEST_LEN`] bytes: NOREPLY WRITEs of zeros to
@@ -273,24 +291,22 @@ fn speed() -> Option<Speed> {
 /// the bytes and the seqs in order.
 fn stall_requests(session: &mut Session, n: usize) -> (Vec<u8>, Vec<u16>) {
     let inst = Inst::instruction(Opcode::Write, Inst::FLAG_NOREPLY);
-    // The record head, the exchange head and the write's address.
-    let data = [0u8; STALL_REQUEST_LEN - HEADER - 7 - 2];
+    // The record head, the exchange's id and inst, and the write's address.
+    let data = [0u8; STALL_REQUEST_LEN - HEADER - 2 - 2];
     let mut p = [0u8; STALL_REQUEST_LEN];
     let len = build::write(&mut p, 0, &data).expect("write payload");
     let mut out = Vec::new();
     let seqs = (0..n)
         .map(|_| {
             let at = out.len();
-            let tag = session.encode_submit(
-                &mut out,
-                &Command::Exchange {
-                    id: Id::new(0),
-                    inst,
-                    payload: &p[..len],
-                },
-            );
+            let req = Request::OscExchange {
+                id: 0,
+                inst: inst.as_byte(),
+                payload: &p[..len],
+            };
+            let seq = encode(session, &mut out, &req);
             assert_eq!(out.len() - at, STALL_REQUEST_LEN);
-            tag.seq
+            seq
         })
         .collect();
     (out, seqs)
@@ -316,7 +332,7 @@ fn first_wrong(got: &[Record], want: &[u16]) -> Option<String> {
     let at = got.iter().zip(want).position(|(r, &seq)| {
         !matches!(
             r,
-            Record::Error { seq: s, kind: OSC_EXCHANGE, code: ERR_BAD_ID } if *s == seq
+            Record::Error { seq: s, kind: OSC_EXCHANGE, code: ErrorCode::BadId } if *s == seq
         )
     });
     match at {
@@ -422,7 +438,11 @@ fn set_bus(i: &Interface, session: &mut Session) -> u32 {
         .and_then(|s| s.parse().ok())
         .unwrap_or(1_000_000);
     let mut out = Vec::new();
-    session.encode_submit(&mut out, &Command::BusBaud { bps });
+    let req = Request::SetBus {
+        mode: BusMode::Osc,
+        bps,
+    };
+    encode(session, &mut out, &req);
     send(i, out);
     let got = records(i);
     assert!(
@@ -441,17 +461,15 @@ fn arm_tel(i: &Interface, session: &mut Session) -> u16 {
     let mut p = [0u8; 2 + 4 * CHUNKS_MAX + 2];
     let n = build::write(&mut p, TEL_CHUNK0_ADDR, &arm).expect("tel arm");
     let mut out = Vec::new();
-    let tag = session.encode_submit(
-        &mut out,
-        &Command::ExchangeStream {
-            id: bench_id(),
-            inst: Inst::instruction(Opcode::Write, 0),
-            payload: &p[..n],
-            window_us: TEL_WINDOW_US,
-        },
-    );
+    let req = Request::OscStream {
+        window_us: TEL_WINDOW_US,
+        id: bench_id().as_byte(),
+        inst: Inst::instruction(Opcode::Write, 0).as_byte(),
+        payload: &p[..n],
+    };
+    let seq = encode(session, &mut out, &req);
     send(i, out);
-    tag.seq
+    seq
 }
 
 fn get_status(i: &Interface) -> Result<usize, TransferError> {
@@ -490,7 +508,7 @@ fn a_tel_stream_goes_on_under_control_requests() {
     for round in 0..ROUNDS {
         let seq = arm_tel(&i, &mut session);
         let done = records(&i).into_iter().find_map(|r| match r {
-            Record::Done { seq: s, result, .. } if s == seq => ExchangeResult::parse(&result),
+            Record::Done { seq: s, result, .. } if s == seq => Exchange::parse(&result).ok(),
             _ => None,
         });
         ended.push((round, done.map(|d| d.outcome)));
@@ -524,7 +542,7 @@ fn open_session_into_a_running_stream_answers_the_first_get_info() {
         // The old session's seqs start at 1, so none of its records can
         // pass for the new session's first answer.
         let mut old = Session::new();
-        old.encode_get_info(&mut Vec::new());
+        encode(&mut old, &mut Vec::new(), &Request::GetInfo);
         arm_tel(&i, &mut old);
         let mut reader = i.bulk_in_queue(EP_IN);
         reader.submit(RequestBuffer::new(4096));
@@ -537,7 +555,7 @@ fn open_session_into_a_running_stream_answers_the_first_get_info() {
         }
         let mut session = Session::new();
         let mut out = Vec::new();
-        let info = session.encode_get_info(&mut out).seq;
+        let info = encode(&mut session, &mut out, &Request::GetInfo);
         send(&i, out);
         let got = records(&i);
         assert!(
@@ -550,18 +568,23 @@ fn open_session_into_a_running_stream_answers_the_first_get_info() {
     }
 }
 
-/// One GET_INFO DONE and one RAILS read DONE, `len` included.
-const INFO_DONE_LEN: usize = HEADER + 1 + INFO_LEN;
+/// One GET_INFO DONE, one RAILS read DONE and one CAPTURE_RESET DONE, `len`
+/// included.
+const INFO_DONE_LEN: usize = HEADER + 1 + Info::LEN;
 const RAILS_DONE_LEN: usize = HEADER + 1 + 1;
-/// GET_INFOs and RAILS reads whose DONEs fill one high-speed packet exactly,
-/// so the adapter must end the IN transfer with a zero-length packet.
+const RESET_DONE_LEN: usize = HEADER + 1;
+/// GET_INFOs, RAILS reads and CAPTURE_RESETs whose DONEs fill one high-speed
+/// packet exactly, so the adapter must end the IN transfer with a
+/// zero-length packet. GET_INFO and RAILS alone cannot: both DONEs are
+/// multiples of 7 bytes.
 const PACKET_INFOS: usize = 6;
-const PACKET_RAILS: usize = 26;
+const PACKET_RAILS: usize = 20;
+const PACKET_RESETS: usize = 6;
 const PACKET_LEN: usize = 512;
 const PACKET_ROUNDS: usize = 200;
 const LONG_INFOS: usize = 102;
 const LONG_ROUNDS: usize = 20;
-/// The 12-byte PING record's first transfer.
+/// The 7-byte PING record's first transfer: its header.
 const SPLIT_AT: usize = 5;
 
 /// The seqs of `got` in arrival order and the records' total length.
@@ -581,24 +604,40 @@ fn done_seqs(got: &[Record], round: usize) -> (Vec<u16>, usize) {
 
 #[serial]
 #[test]
-#[ignore = "needs the adapter"]
+#[ignore = "needs the adapter and its `instrument` feature"]
 fn a_transfer_whose_responses_fill_a_packet_is_answered_whole() {
     assert_eq!(
-        PACKET_INFOS * INFO_DONE_LEN + PACKET_RAILS * RAILS_DONE_LEN,
+        PACKET_INFOS * INFO_DONE_LEN
+            + PACKET_RAILS * RAILS_DONE_LEN
+            + PACKET_RESETS * RESET_DONE_LEN,
         PACKET_LEN,
         "the DONE sizes moved: choose counts whose DONEs total {PACKET_LEN} bytes"
     );
     let i = claim();
     open_session(&i).expect("OPEN_SESSION");
     let mut session = Session::new();
+    let info = adapter_info(&i, &mut session);
+    assert!(
+        info.features.has(Features::INSTRUMENT),
+        "the adapter image lacks its `instrument` feature"
+    );
+    let kind_of = |n: usize| match n {
+        _ if n < PACKET_INFOS => GET_INFO,
+        _ if n < PACKET_INFOS + PACKET_RAILS => RAILS,
+        _ => CAPTURE_RESET,
+    };
     for round in 0..PACKET_ROUNDS {
         let mut out = Vec::new();
         let mut want = Vec::new();
         for _ in 0..PACKET_INFOS {
-            want.push(session.encode_get_info(&mut out).seq);
+            want.push(encode(&mut session, &mut out, &Request::GetInfo));
         }
         for _ in 0..PACKET_RAILS {
-            want.push(session.encode_rails(&mut out, 0, 0).seq);
+            let rails = Request::Rails { state: 0, mask: 0 };
+            want.push(encode(&mut session, &mut out, &rails));
+        }
+        for _ in 0..PACKET_RESETS {
+            want.push(encode(&mut session, &mut out, &Request::CaptureReset));
         }
         send(&i, out);
         let got = records(&i);
@@ -609,11 +648,9 @@ fn a_transfer_whose_responses_fill_a_packet_is_answered_whole() {
             "round {round}: the DONEs total {total} bytes, not one packet"
         );
         assert!(
-            got.iter().enumerate().all(|(n, r)| matches!(
-                r,
-                Record::Done { kind, .. }
-                    if *kind == if n < PACKET_INFOS { GET_INFO } else { RAILS }
-            )),
+            got.iter()
+                .enumerate()
+                .all(|(n, r)| matches!(r, Record::Done { kind, .. } if *kind == kind_of(n))),
             "round {round}: a DONE echoes the wrong kind: {got:?}"
         );
     }
@@ -629,7 +666,7 @@ fn a_transfer_of_102_requests_is_answered_in_full() {
     for round in 0..LONG_ROUNDS {
         let mut out = Vec::new();
         let want: Vec<u16> = (0..LONG_INFOS)
-            .map(|_| session.encode_get_info(&mut out).seq)
+            .map(|_| encode(&mut session, &mut out, &Request::GetInfo))
             .collect();
         send(&i, out);
         let (seqs, _) = done_seqs(&records(&i), round);
@@ -637,7 +674,7 @@ fn a_transfer_of_102_requests_is_answered_in_full() {
     }
 }
 
-/// A PING to [`PHANTOM_ID`]: 12 bytes, and its DONE (a TIMEOUT) needs no
+/// A PING to [`PHANTOM_ID`]: 7 bytes, and its DONE (a TIMEOUT) needs no
 /// servo.
 #[serial]
 #[test]
@@ -648,17 +685,8 @@ fn a_request_split_across_two_transfers_is_answered() {
     let mut session = Session::new();
     for round in 0..ROUNDS {
         let mut out = Vec::new();
-        let seq = session
-            .encode_submit(
-                &mut out,
-                &Command::Exchange {
-                    id: Id::new(PHANTOM_ID),
-                    inst: Inst::instruction(Opcode::Ping, 0),
-                    payload: &[],
-                },
-            )
-            .seq;
-        assert_eq!(out.len(), 12);
+        let seq = encode(&mut session, &mut out, &ping(Id::new(PHANTOM_ID)));
+        assert_eq!(out.len(), 7);
         let tail = out.split_off(SPLIT_AT);
         send(&i, out);
         send(&i, tail);
@@ -693,8 +721,8 @@ const PACING_CLEAR: Duration = Duration::from_millis(2);
 /// The largest EDGE_DRAIN answer holds `flags now fall_n rise_n` and
 /// [`DRAIN_MAX`] ticks of each edge.
 const DRAIN_DONE_MAX: usize = HEADER + 1 + 7 + 4 * DRAIN_MAX;
-/// The PING request holds the record head and `flags id inst window_us`.
-const PING_REQUEST_LEN: usize = HEADER + 7;
+/// The PING request holds the record head and `id inst`.
+const PING_REQUEST_LEN: usize = HEADER + 2;
 
 /// An immediate request the turn-on variants put beside the PING.
 #[derive(Clone, Copy)]
@@ -706,8 +734,8 @@ enum Immediate {
 impl Immediate {
     fn encode(self, session: &mut Session, out: &mut Vec<u8>) -> u16 {
         match self {
-            Immediate::Info => session.encode_get_info(out).seq,
-            Immediate::Drain => session.encode_edge_drain(out, DRAIN_MAX as u8).seq,
+            Immediate::Info => encode(session, out, &Request::GetInfo),
+            Immediate::Drain => drain_request(session, out),
         }
     }
 
@@ -881,7 +909,7 @@ impl Reader {
 
 fn adapter_info(i: &Interface, session: &mut Session) -> Info {
     let mut out = Vec::new();
-    let seq = session.encode_get_info(&mut out).seq;
+    let seq = encode(session, &mut out, &Request::GetInfo);
     send(i, out);
     match &records(i)[..] {
         [
@@ -947,7 +975,8 @@ fn immediate_done(
 }
 
 fn drain_request(session: &mut Session, out: &mut Vec<u8>) -> u16 {
-    session.encode_edge_drain(out, DRAIN_MAX as u8).seq
+    let max = DRAIN_MAX as u8;
+    encode(session, out, &Request::EdgeDrain { max })
 }
 
 /// The adapter's tick rate, and its ticks per bit at the bus rate.
@@ -973,23 +1002,17 @@ fn exchange_beside(
     let drains = v.drains();
     let began = Instant::now();
     let reset = !drains
-        || immediate_done(i, session, reader, |s, out| s.encode_capture_reset(out).seq).is_some();
+        || immediate_done(i, session, reader, |s, out| {
+            encode(s, out, &Request::CaptureReset)
+        })
+        .is_some();
     let mut out = Vec::new();
     let mut owed: Vec<(u16, Immediate)> = v
         .ahead
         .iter()
         .map(|&m| (m.encode(session, &mut out), m))
         .collect();
-    let ping = session
-        .encode_submit(
-            &mut out,
-            &Command::Exchange {
-                id: bench_id(),
-                inst: Inst::instruction(Opcode::Ping, 0),
-                payload: &[],
-            },
-        )
-        .seq;
+    let ping = encode(session, &mut out, &ping(bench_id()));
     owed.extend(v.behind.iter().map(|&m| (m.encode(session, &mut out), m)));
     let drain_seqs: Vec<u16> = owed
         .iter()
@@ -1011,7 +1034,7 @@ fn exchange_beside(
                 seq,
                 kind: OSC_EXCHANGE,
                 result,
-            } if seq == ping => done = Some((ExchangeResult::parse(&result), start.elapsed())),
+            } if seq == ping => done = Some((Exchange::parse(&result).ok(), start.elapsed())),
             Record::Error { seq, .. } if seq == ping => done = Some((None, start.elapsed())),
             Record::Frame { seq, .. } if seq == ping => {}
             Record::Done { seq, result, .. } if owed.iter().any(|&(s, _)| s == seq) => {
@@ -1214,16 +1237,17 @@ fn masked_work_behind_a_ping(gate: bool) -> String {
         ticks_per_us: info.ticks_per_us,
         bit_ticks: (u64::from(info.ticks_per_us) * 1_000_000 / u64::from(bps)) as u32,
     };
-    let instrument = info.features & FEATURE_INSTRUMENT != 0;
+    let instrument = info.features.has(Features::INSTRUMENT);
     if !instrument {
         println!(
-            "EDGE_DRAIN variants skipped: the image has no `bench` feature (INFO features {:#06x})",
-            info.features
+            "EDGE_DRAIN variants skipped: the image has no `instrument` feature (INFO features \
+             {:#06x})",
+            info.features.0
         );
     }
     assert!(
         instrument || !gate,
-        "the gate runs the EDGE_DRAIN variants: flash the image built with its `bench` feature"
+        "the gate runs the EDGE_DRAIN variants: flash the image built with its `instrument` feature"
     );
     let mut variants = turn_on_variants(instrument);
     for v in &variants {
@@ -1297,7 +1321,7 @@ fn masked_work_behind_a_ping_is_counted_per_variant() {
 /// The same run, passing only when no variant loses an exchange.
 #[serial]
 #[test]
-#[ignore = "needs a servo at BENCH_ID, the adapter at high speed and its `bench` feature"]
+#[ignore = "needs a servo at BENCH_ID, the adapter at high speed and its `instrument` feature"]
 fn masked_work_behind_a_ping_loses_no_reply() {
     masked_work_behind_a_ping(true);
 }
@@ -1316,7 +1340,7 @@ const RAILS_BOOT: Duration = Duration::from_millis(300);
 fn adapter_device() -> DeviceInfo {
     nusb::list_devices()
         .expect("list USB devices")
-        .find(|d| d.vendor_id() == VID && d.product_id() == PID)
+        .find(is_adapter)
         .expect("an osc-adapter on USB")
 }
 
@@ -1342,7 +1366,7 @@ fn come_back(
     let back = loop {
         let listed = nusb::list_devices()
             .expect("list USB devices")
-            .any(|d| d.vendor_id() == VID && d.product_id() == PID && d.id() != old);
+            .any(|d| is_adapter(&d) && d.id() != old);
         if listed {
             break from.elapsed();
         }
@@ -1367,7 +1391,7 @@ fn come_back(
     }
 }
 
-/// The bench request panics the adapter through core's division-by-zero
+/// The instrument request panics the adapter through core's division-by-zero
 /// function, and the panic handler records it and resets. Pass: the adapter
 /// is on USB again and opens a session within 3 s of the request (both
 /// times print). Its INFO then holds `crash_seq` one past the one before,
@@ -1375,20 +1399,19 @@ fn come_back(
 /// cause with the software bit set and the independent watchdog bit clear,
 /// and `resets` one past the one before. RAILS off and RAILS on are
 /// answered, and a PING to `BENCH_ID` at `BENCH_BAUD` completes after the
-/// rails are on. Needs the image with its `bench` feature (the default) and
+/// rails are on. Needs the image with its `instrument` feature (the default) and
 /// a servo at `BENCH_ID` powered from the adapter's rails.
 #[serial]
 #[test]
-#[ignore = "needs a servo at BENCH_ID on the adapter's rails and the adapter's `bench` feature"]
+#[ignore = "needs a servo at BENCH_ID on the adapter's rails and the adapter's `instrument` feature"]
 fn a_panic_leaves_its_cause_in_the_crash_record() {
     let old = adapter_device().id();
     let pipe = osc_client::nusb::NusbPipe::open().expect("open with OPEN_SESSION");
     let mut c = osc_client::blocking::Client::connect(pipe).expect("GET_INFO answered");
     let before = c.info();
-    assert_ne!(
-        before.features & FEATURE_INSTRUMENT,
-        0,
-        "the adapter image lacks its `bench` feature"
+    assert!(
+        before.features.has(Features::INSTRUMENT),
+        "the adapter image lacks its `instrument` feature"
     );
     let sent = Instant::now();
     c.panic_adapter().expect("ADAPTER_PANIC sent");
@@ -1406,13 +1429,13 @@ fn a_panic_leaves_its_cause_in_the_crash_record() {
         a.addr
     );
     assert_ne!(
-        a.reset & RESET_SFT,
+        a.reset & RESET_SOFTWARE,
         0,
         "reset {:#04x}: no software reset",
         a.reset
     );
     assert_eq!(
-        a.reset & RESET_IWDG,
+        a.reset & RESET_WATCHDOG,
         0,
         "reset {:#04x}: a watchdog reset",
         a.reset
@@ -1430,7 +1453,7 @@ fn a_panic_leaves_its_cause_in_the_crash_record() {
 fn claim_on(device: &Device) -> Interface {
     let start = Instant::now();
     loop {
-        match device.claim_interface(0) {
+        match device.claim_interface(INTERFACE) {
             Ok(i) => return i,
             Err(e) => assert!(
                 start.elapsed() < Duration::from_secs(1),
