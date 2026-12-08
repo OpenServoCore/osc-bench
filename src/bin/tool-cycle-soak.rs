@@ -90,7 +90,7 @@ fn main() -> Result<()> {
             ids: ids.clone(),
         }],
         telemetry,
-    );
+    )?;
 
     let mut bad = 0u32;
     let start = Instant::now();

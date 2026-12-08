@@ -730,7 +730,7 @@ dependencies = [
 [[package]]
 name = "osc-client"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-client?branch=main#eb1d00ce129e3811ae8bbc78ad8d50af2ece409c"
+source = "git+https://github.com/OpenServoCore/osc-client?branch=main#c9d1272c00ed89420d16e8ed3670cf23a05a05dd"
 dependencies = [
  "futures-lite",
  "futures-timer",
