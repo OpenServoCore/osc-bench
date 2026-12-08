@@ -1,4 +1,4 @@
-//! Soak of the cyclic hot loop through osc-client: `Cycle::step` against
+//! Soak of the cyclic hot loop through osc-client: `Client::step` against
 //! the live fleet, a goal position write to every servo and one telemetry
 //! read back each step, with the echo checked per step. `span` reads the
 //! goal position back as a group read. `profile` first configures profile
@@ -19,7 +19,7 @@ use osc_servo_abi::table::control::field::lifecycle::GOAL_POSITION;
 const PROFILE_SLOT0: u16 = table::PROFILE_BASE_ADDR;
 
 #[derive(Parser, Debug)]
-#[command(about = "Soak Cycle::step against the live fleet and check every step's echo.")]
+#[command(about = "Soak Client::step against the live fleet and check every step's echo.")]
 struct Args {
     #[command(subcommand)]
     mode: Mode,
@@ -86,7 +86,7 @@ fn main() -> Result<()> {
     let cycle = Cycle::new(
         vec![Group {
             addr: GOAL_POSITION.addr(),
-            count: width,
+            count: GOAL_POSITION.width(),
             ids: ids.clone(),
         }],
         telemetry,

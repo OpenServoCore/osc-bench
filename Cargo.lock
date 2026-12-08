@@ -672,7 +672,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 [[package]]
 name = "osc-adapter-core"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-adapter-core?branch=main#cab4265c10a50dc44af1d4ff292a3ee2412a89b8"
+source = "git+https://github.com/OpenServoCore/osc-adapter-core?branch=main#3339e54e4f0decc2c6dfaf4ac4dabd15b936058a"
 dependencies = [
  "dma-buffers",
  "osc-adapter-protocol",
@@ -730,7 +730,7 @@ dependencies = [
 [[package]]
 name = "osc-client"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-client?branch=main#1ec9159cca7795144e140ee1a3dacefc743317ea"
+source = "git+https://github.com/OpenServoCore/osc-client?branch=main#5cfada65ddf3d5fdfe98b11cd053800dba5fa76e"
 dependencies = [
  "futures-lite",
  "futures-timer",
@@ -747,7 +747,7 @@ dependencies = [
 [[package]]
 name = "osc-integration"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-integration?branch=main#7d93563eba0596ab4868286150ce221bf93078b2"
+source = "git+https://github.com/OpenServoCore/osc-integration?branch=main#f8fb9dadb454b95dc763a9a683e1d75b019f5b3f"
 dependencies = [
  "control-table",
  "dma-buffers",
