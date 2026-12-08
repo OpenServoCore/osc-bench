@@ -706,7 +706,7 @@ dependencies = [
 [[package]]
 name = "osc-board-config"
 version = "0.1.0"
-source = "git+https://github.com/OpenServoCore/osc-servo-firmware?branch=main#58ab06997da1f84029006c2cf4f83d6e06a62377"
+source = "git+https://github.com/OpenServoCore/osc-servo-firmware?branch=main#e4df189de38c5539f4482eb93c0a36807a729c58"
 
 [[package]]
 name = "osc-board-spec"
