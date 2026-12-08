@@ -64,19 +64,19 @@ fn profile_read_bad_slot_rejects_range() {
     }
 }
 
-/// Per-baud ceiling for the mean profile-read turnaround (us). Set on a
-/// 3-span 8 B scatter, its 4 B span word-aligned: the two extra snapshot
-/// arms and the span resolution add ~10-16 us over a contiguous READ of the
-/// same bytes. Measured means with the kernel above the bus:
-/// 72.4/87.4/89.0/93.1 ascending baud. Each ceiling sits ~8 us above (the
+/// Per-baud ceiling for the mean profile-read turnaround (us). Set on the
+/// 4-span 12 B scatter the test reads: the extra snapshot arms and the span
+/// resolution add ~13-23 us over the 16 B contiguous READ of the turnaround
+/// suite. Measured means with the kernel above the bus:
+/// 70.8/82.2/89.7/96.2 ascending baud. Each ceiling sits ~8 us above (the
 /// turnaround-budget convention: layout swing plus kernel-phase spread).
 fn profile_turnaround_budget_us(baud: u32) -> f64 {
     match baud {
-        500_000 => 80.0,
-        1_000_000 => 95.0,
-        2_000_000 => 97.0,
-        3_000_000 => 101.0,
-        _ => 105.0,
+        500_000 => 79.0,
+        1_000_000 => 90.0,
+        2_000_000 => 98.0,
+        3_000_000 => 104.0,
+        _ => 109.0,
     }
 }
 
