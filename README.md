@@ -39,7 +39,7 @@ cargo +nightly run --release --bin tool-ping -- --id 1 --count 100
 
 **Settings come from the environment.** `BENCH_ID` and `BENCH_BAUD` select another servo id or bus rate for the suites. `BENCH_BURST_CYCLES` changes the number of hot loop cycles per bus rate, for a longer soak. The wire measurement `tool-*` programs take `--id` and `--baud`. The osc-client tools take the servo ids as arguments. The `--help` of each tool lists its arguments.
 
-**One adapter, one test at a time.** Every test claims the same adapter, so the tests run one after the other. A suite with no rig attached fails at its first test. The tests that change a persistent register put it back before they end.
+**One adapter, one test at a time.** Every test claims the same adapter, so the tests run one after the other. A suite with no rig attached fails at its first test. The tests that change the id or the bus rate put it back before they end. The `hardware` suite also runs FACTORY, which erases the saved calibration and constants of the servo: the servo needs identifying again after a run.
 
 **Ignored tests need more of the rig.** The tests marked `#[ignore]` run only with `--ignored`. The `budgets` test needs the bench image of the servo (`scripts/build-image.sh --bench` in [osc-servo-firmware](https://github.com/OpenServoCore/osc-servo-firmware)), `BENCH_ELF` set to its ELF file, and [wlink](https://github.com/ch32-rs/wlink) on the `PATH`. It also needs a second WCH-LinkE as the debug probe on the programming header of the servo board. The `budgets` test drives the motor. Some `usb_session` tests need the adapter at high speed, or its `instrument` feature, and a servo at `BENCH_ID`.
 
@@ -47,6 +47,7 @@ cargo +nightly run --release --bin tool-ping -- --id 1 --count 100
 
 ## Further reading
 
+- [Testing a change](https://openservocore.dev/tests.html) in the OpenServoCore book: where the bench sits among the test levels and what a hardware run leaves on the servo.
 - [Testing](https://github.com/OpenServoCore/osc-integration/blob/main/docs/testing.md): the three levels of tests (unit, simulation and bench) and the details of each hardware test.
 - [The OSC adapter protocol specification](https://github.com/OpenServoCore/osc-adapter-protocol/blob/main/docs/specification.md): the instrument requests behind the edge capture and the raw transmissions.
 - [The OSC protocol specification](https://github.com/OpenServoCore/osc-protocol/blob/main/docs/specification.md): the frames, the timing rules and the management plane that the tests check.
