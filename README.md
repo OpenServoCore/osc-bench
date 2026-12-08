@@ -12,6 +12,7 @@ A simulation of the servo firmware checks its logic and the order of its frames 
 - Hardware tests of every bus instruction, discovery, rescue, clock trim and the zero-gap hot loop, at all four bus rates (0.5 to 3 Mbit/s). The hot loop is held writes, COMMIT and a group read, back to back.
 - A budget test that reads the firmware's timing probes through a debug probe and checks each one against the firmware's own budget table.
 - `tool-*` programs that measure turnaround, flood the bus, and record every byte on the wire with its timing.
+- Four `tool-*` programs that use the osc-client calls in place of the wire instrument. `tool-smoke` pings and lists the fleet. `tool-provision` runs the first-boot steps of a fleet one at a time. `tool-cycle-soak` checks the echo of every cyclic step. `tool-mute` measures how long each servo stays silent after a bus rate change.
 - The burst tests fail on a single stale read-back or missed reply, with no retries and no tolerance.
 - osc-bench needs a bench rig. [osc-bus](https://github.com/OpenServoCore/osc-bus) is the tool to operate servos.
 
@@ -36,7 +37,7 @@ cargo +nightly run --release --bin tool-ping -- --id 1 --count 100
 
 ## Concepts
 
-**Settings come from the environment.** `BENCH_ID` and `BENCH_BAUD` select another servo id or bus rate for the suites. `BENCH_BURST_CYCLES` changes the number of hot loop cycles per bus rate, for a longer soak. The `tool-*` programs take `--id` and `--baud`, and `--help` lists the rest.
+**Settings come from the environment.** `BENCH_ID` and `BENCH_BAUD` select another servo id or bus rate for the suites. `BENCH_BURST_CYCLES` changes the number of hot loop cycles per bus rate, for a longer soak. The wire measurement `tool-*` programs take `--id` and `--baud`. The osc-client tools take the servo ids as arguments. The `--help` of each tool lists its arguments.
 
 **One adapter, one test at a time.** Every test claims the same adapter, so the tests run one after the other. A suite with no rig attached fails at its first test. The tests that change a persistent register put it back before they end.
 
