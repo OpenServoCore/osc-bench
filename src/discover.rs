@@ -50,7 +50,10 @@ fn enum_query(w: &mut Wire, prefix_len: u8, prefix: &[u8]) -> Result<EnumOutcome
         ([s], true) if s.result == Some(ResultCode::Ok) && s.payload.len() == UID_LEN => {
             let mut uid = [0u8; UID_LEN];
             uid.copy_from_slice(&s.payload);
-            EnumOutcome::One { uid, id: s.id }
+            EnumOutcome::One {
+                uid,
+                id: s.id.as_byte(),
+            }
         }
         // Garble, trailing energy behind the clean frame, or multiple
         // statuses: overlapping responders.
