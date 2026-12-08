@@ -81,6 +81,7 @@ static BENCH: LazyLock<Mutex<Bench>> = LazyLock::new(|| {
     // on), and a freshly powered fleet needs its boot time.
     wire.client().set_rails(true, true).expect("rails on");
     std::thread::sleep(Duration::from_millis(300));
+    osc_bench::run::torque_off(&mut wire, id).expect("torque off");
     let goal_rails = osc_bench::run::goal_rails(&mut wire, id).expect("goal rails");
     let [idx] = setup_read(&mut wire, id, BAUD_RATE_IDX);
     let home_baud = *SUPPORTED_BAUDS

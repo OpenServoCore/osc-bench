@@ -45,6 +45,8 @@ cargo +nightly run --release --bin tool-ping -- --id 1 --count 100
 
 **The suites check the wire.** They check the decoded edge capture. They do not read counters inside the chip. Only `budgets` reads the chip, through the debug probe and between its windows.
 
+**Goal writes do not move a servo.** The `hardware` suite, `tool-burst`, `tool-fleet` and `tool-cycle-soak` turn torque off before they write a goal position, keep each goal inside the travel limits of the servo, and put the goal back at the end. Two tests drive the motor: the drive check gives one short open-loop pulse, and `budgets` runs the control loops.
+
 ## Further reading
 
 - [Testing a change](https://openservocore.dev/tests.html) in the OpenServoCore book: where the bench sits among the test levels and what a hardware run leaves on the servo.
