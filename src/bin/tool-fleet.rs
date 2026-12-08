@@ -8,7 +8,9 @@ use clap::Parser;
 use osc_bench::cli::{Connect, gate_fail_rate};
 use osc_bench::edges::BStamp;
 use osc_bench::osc::{build_instruction, gread_uniform_payload, gwrite_uniform_payload};
-use osc_bench::run::{BURST_VALUES, Stats, burst_goal_base, goal_rails};
+use osc_bench::run::{
+    BURST_VALUES, Stats, burst_goal_base, goal_position, goal_rails, restore_goal, torque_off,
+};
 use osc_bench::wire::Wire;
 use osc_protocol::crc::checksum as osc_crc;
 use osc_protocol::frame::Header;
@@ -190,9 +192,12 @@ fn main() -> Result<()> {
     let mut client = args.conn.wire()?;
     let bit_ticks = client.bit_ticks();
     let mut rails = i32::MIN..=i32::MAX;
+    let mut found = Vec::with_capacity(args.ids.len());
     for &id in &args.ids {
+        torque_off(&mut client, id)?;
         let r = goal_rails(&mut client, id)?;
         rails = *rails.start().max(r.start())..=*rails.end().min(r.end());
+        found.push((id, goal_position(&mut client, id)?, r));
     }
     let base = burst_goal_base(&rails, 0)?;
 
@@ -221,6 +226,10 @@ fn main() -> Result<()> {
                 }
             }
         }
+    }
+
+    for (id, goal, r) in &found {
+        restore_goal(&mut client, *id, r, *goal)?;
     }
 
     let mode = if args.hot {

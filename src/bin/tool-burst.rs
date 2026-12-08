@@ -24,7 +24,8 @@ use osc_bench::osc::{
 };
 use osc_bench::run::{
     BurstCycle, CycleObservation, CycleOutcome, Stats, burst_goal_base, burst_measure_observed,
-    dump_stamps, goal_rails, hot_loop_cycle, plain_flood_cycle,
+    dump_stamps, goal_position, goal_rails, hot_loop_cycle, plain_flood_cycle, restore_goal,
+    torque_off,
 };
 use osc_protocol::wire::{Inst, Opcode};
 use osc_servo_abi::table::control::addr::lifecycle::GOAL_POSITION;
@@ -148,7 +149,11 @@ fn main() -> Result<()> {
     } else {
         0
     };
-    let base = burst_goal_base(&goal_rails(&mut client, args.target.id)?, dip)?;
+    let id = args.target.id;
+    torque_off(&mut client, id)?;
+    let found = goal_position(&mut client, id)?;
+    let rails = goal_rails(&mut client, id)?;
+    let base = burst_goal_base(&rails, dip)?;
 
     let report = burst_measure_observed(
         &mut client,
@@ -157,7 +162,9 @@ fn main() -> Result<()> {
         args.paced,
         |v| cycle_for(&args, base + v),
         |obs: &CycleObservation| observe(&args, obs),
-    )?;
+    );
+    restore_goal(&mut client, id, &rails, found)?;
+    let report = report?;
 
     let mode = if args.plain {
         format!("plain (WRITE noreply x {} + READ)", args.writes.max(1))

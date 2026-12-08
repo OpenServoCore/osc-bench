@@ -11,11 +11,12 @@ use anyhow::{Result, anyhow, bail};
 use osc_adapter_protocol::envelope::HEADER;
 use osc_protocol::wire::{Inst, Opcode, ResultCode};
 use osc_servo_abi::table::config::field::pos_phys::{POS_MAX_PHYS_COUNTS, POS_MIN_PHYS_COUNTS};
+use osc_servo_abi::table::control::addr::lifecycle::{GOAL_POSITION, TORQUE_ENABLE};
 
 use crate::cli::SETTLE_MS;
 use crate::edges::BStamp;
 use crate::osc::{
-    Exchange, ExchangeError, build_instruction, build_read, gread_uniform_payload,
+    Exchange, ExchangeError, build_instruction, build_read, build_write, gread_uniform_payload,
     gwrite_uniform_payload, parse_exchange,
 };
 use crate::wire::Wire;
@@ -41,6 +42,43 @@ pub fn goal_rails(w: &mut Wire, id: u8) -> Result<RangeInclusive<i32>> {
         }
     };
     Ok(read(POS_MIN_PHYS_COUNTS.addr())?..=read(POS_MAX_PHYS_COUNTS.addr())?)
+}
+
+/// Turn `id`'s torque off: a goal write to a servo left with torque on
+/// would move it, and no bus measurement needs the motor.
+pub fn torque_off(w: &mut Wire, id: u8) -> Result<()> {
+    let ex = xfer(w, &build_write(id, TORQUE_ENABLE, &[0]), SETTLE_MS)?;
+    match ex.status.result {
+        Some(ResultCode::Ok) => Ok(()),
+        _ => bail!("id {id}: torque off: {:?}", ex.status),
+    }
+}
+
+/// `id`'s GOAL_POSITION, read before a tool writes goals of its own.
+pub fn goal_position(w: &mut Wire, id: u8) -> Result<i32> {
+    let ex = xfer(w, &build_read(id, GOAL_POSITION, 4), SETTLE_MS)?;
+    match (ex.status.result, ex.status.payload.get(..4)) {
+        (Some(ResultCode::Ok), Some(&[a, b, c, d])) => Ok(i32::from_le_bytes([a, b, c, d])),
+        _ => bail!("id {id}: read of the goal position: {:?}", ex.status),
+    }
+}
+
+/// Put GOAL_POSITION back after goal writes, so a later torque-on does not
+/// run to a test value. The boot goal (0) sits outside a calibrated servo's
+/// rails, where the rule refuses it; the last written value stands then.
+pub fn restore_goal(w: &mut Wire, id: u8, rails: &RangeInclusive<i32>, goal: i32) -> Result<()> {
+    if !rails.contains(&goal) {
+        return Ok(());
+    }
+    let ex = xfer(
+        w,
+        &build_write(id, GOAL_POSITION, &goal.to_le_bytes()),
+        SETTLE_MS,
+    )?;
+    match ex.status.result {
+        Some(ResultCode::Ok) => Ok(()),
+        _ => bail!("id {id}: goal position back to {goal}: {:?}", ex.status),
+    }
 }
 
 /// Offset that keeps the burst value schedule (sentinel 0, then
