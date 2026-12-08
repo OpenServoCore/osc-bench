@@ -15,27 +15,27 @@ use crate::support::{Bench, bench};
 /// The bound that matters to a host is RESPONSE_DEADLINE (1000 us); these
 /// catch a regression from the current baseline.
 ///
-/// Ping, measured means 62.2/71.0/78.1/77.0 ascending baud.
+/// Ping, measured means 51.5/59.7/61.6/61.9 ascending baud.
 fn ping_budget_us(baud: u32) -> f64 {
     match baud {
-        500_000 => 70.0,
-        1_000_000 => 79.0,
-        2_000_000 => 86.0,
-        3_000_000 => 85.0,
-        _ => 90.0,
+        500_000 => 59.0,
+        1_000_000 => 68.0,
+        2_000_000 => 70.0,
+        3_000_000 => 70.0,
+        _ => 75.0,
     }
 }
 
 /// READ: the reply break waits only on staging the snapshot's first arm, not
 /// the payload's wire time, so a 16 B read tracks the ping floor plus the
-/// read-dispatch body. Measured means 60.4/73.6/77.1/77.1 ascending baud.
+/// read-dispatch body. Measured means 56.9/69.1/73.1/73.6 ascending baud.
 fn read_budget_us(baud: u32) -> f64 {
     match baud {
-        500_000 => 68.0,
-        1_000_000 => 82.0,
-        2_000_000 => 85.0,
-        3_000_000 => 85.0,
-        _ => 90.0,
+        500_000 => 65.0,
+        1_000_000 => 77.0,
+        2_000_000 => 81.0,
+        3_000_000 => 82.0,
+        _ => 87.0,
     }
 }
 
@@ -43,14 +43,14 @@ fn read_budget_us(baud: u32) -> f64 {
 /// rules dominate the dispatch body (write size is not the cost), and the
 /// production hot loop pays none of this (GWRITE is NOREPLY). The commit runs
 /// before the ack is sequenced, so its CPU is on the turnaround. Measured
-/// means 151.0/162.6/166.5/166.7 ascending baud.
+/// means 100.1/107.7/117.6/116.8 ascending baud.
 fn write_budget_us(baud: u32) -> f64 {
     match baud {
-        500_000 => 159.0,
-        1_000_000 => 171.0,
-        2_000_000 => 175.0,
-        3_000_000 => 175.0,
-        _ => 180.0,
+        500_000 => 108.0,
+        1_000_000 => 116.0,
+        2_000_000 => 126.0,
+        3_000_000 => 125.0,
+        _ => 131.0,
     }
 }
 
